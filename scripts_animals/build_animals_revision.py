@@ -1292,7 +1292,7 @@ def run_full_qa():
         blips = body.findall(".//" + A + "blip")
         assert len(blips) == 10, f"Expected 10 embedded figures, got {len(blips)}"
         assert len(eq_paras) == 14, f"Expected 14 equations, got {len(eq_paras)}"
-        assert "u" in eq_paras[0][0] and "x" not in eq_paras[0][0], f"Eq1 check failed: {eq_paras[0][0]}"
+        assert "(u)" in eq_paras[0][0] and "(x)" not in eq_paras[0][0], f"Eq1 check failed: {eq_paras[0][0]}"
         assert "F0 +" in eq_paras[6][0] or "F0+" in eq_paras[6][0].replace(" ", ""), f"Eq7 check failed: {eq_paras[6][0]}"
         assert "100%" in eq_paras[10][0], f"Eq11 check failed: {eq_paras[10][0]}"
         assert eq_paras[12][1].find(".//" + M + "bar") is not None, "Eq13 missing m:bar!"
@@ -1315,7 +1315,7 @@ def run_full_qa():
     if os.environ.get("RUN_PDF_QA", "0") == "1":
         print("Running LibreOffice headless PDF export for visual QA...")
         subprocess.run(
-            ["libreoffice", "--headless", "--convert-to", "pdf", "--outdir", QA_OUT_DIR, OUT_DOCX],
+            ["libreoffice", "-env:UserInstallation=file:///tmp/lo_profile", "--headless", "--convert-to", "pdf", "--outdir", QA_OUT_DIR, OUT_DOCX],
             check=True,
         )
         pdf_files = [os.path.join(QA_OUT_DIR, fn) for fn in os.listdir(QA_OUT_DIR) if fn.lower().endswith(".pdf")]

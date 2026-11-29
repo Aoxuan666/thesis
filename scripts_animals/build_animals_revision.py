@@ -239,7 +239,7 @@ def make_para(style, text_or_segments, keep_next=False, keep_lines=False, jc=Non
     return p
 
 
-def make_table(headers, rows, col_widths, alignments=None, bold_cells=None):
+def make_table(headers, rows, col_widths, alignments=None, bold_cells=None, keep_together=False):
     """Build MDPI three-line table matching exact original styles."""
     bold_cells = bold_cells or set()
     total_w = sum(col_widths)
@@ -266,6 +266,8 @@ def make_table(headers, rows, col_widths, alignments=None, bold_cells=None):
         tblGrid.append(w_el("gridCol", {W + "w": str(w)}))
     tbl.append(tblGrid)
 
+    n_rows = len(rows)
+
     def build_row(cells, is_header=False, r_idx=-1):
         tr = w_el("tr")
         trPr = w_el("trPr")
@@ -289,7 +291,7 @@ def make_table(headers, rows, col_widths, alignments=None, bold_cells=None):
             p = w_el("p")
             pPr = w_el("pPr")
             pPr.append(w_el("pStyle", {W + "val": "MDPI42tablebody"}))
-            if is_header:
+            if is_header or (keep_together and r_idx < n_rows - 1):
                 pPr.append(w_el("keepNext"))
             pPr.append(w_el("spacing", {W + "line": "240", W + "lineRule": "atLeast"}))
             pPr.append(w_el("jc", {W + "val": jc_val}))
@@ -343,10 +345,9 @@ def fix_eq7(eq_p):
 
 
 def fix_eq11(eq_p):
-    """Change (100/N) sum(|e_i|/y_i) % -> (100%/N) sum(|e_i|/y_i) cleanly."""
+    """Change (100/N) sum(|e_i|/y_i) % -> (100%/N) · sum(|e_i|/y_i) cleanly with crisp spacing."""
     p = copy.deepcopy(eq_p)
     om = p.find(M + "oMath")
-    # Append % to 100 in fraction numerator, remove trailing %
     changed_num = False
     for mt in om.findall(".//" + M + "num//" + M + "t"):
         if mt.text and mt.text.strip() == "100":
@@ -357,12 +358,20 @@ def fix_eq11(eq_p):
         for mt in om.findall(".//" + M + "t"):
             if mt.text and "%" in mt.text and "100%" not in mt.text:
                 mt.text = mt.text.replace("%", "").rstrip()
+        # Insert thin multiplication dot spacing between fraction and summation nary
+        children = list(om)
+        for idx, ch in enumerate(children):
+            if ch.tag == M + "f" and idx + 1 < len(children) and children[idx + 1].tag == M + "nary":
+                om.insert(idx + 1, make_math_run(" · ", plain=True))
+                break
     return p
 
 
 def build_animals_header3(orig_h3_bytes):
-    """Replace the left cell green Agriculture logo with crisp 'animals' italic header text."""
+    """Replace the left cell green Agriculture logo with crisp 'animals' italic header text (LTR)."""
     root = etree.fromstring(orig_h3_bytes)
+    for bv in list(root.findall(".//" + W + "bidiVisual")):
+        bv.getparent().remove(bv)
     tcs = root.findall(".//" + W + "tc")
     if len(tcs) >= 1:
         left_tc = tcs[0]
@@ -393,6 +402,9 @@ def main():
         orig_doc = etree.fromstring(zin.read("word/document.xml"))
         orig_body = orig_doc.find(W + "body")
         orig_sectPr = copy.deepcopy(orig_body.find(W + "sectPr"))
+        # CRITICAL: Remove RTL <w:bidi/> from sectPr so all tables & header render Left-to-Right!
+        for bidi_el in list(orig_sectPr.findall(W + "bidi")):
+            orig_sectPr.remove(bidi_el)
 
         # Extract original figure paragraphs by rId and original 14 equation paragraphs
         fig_by_rid = {}
@@ -597,7 +609,7 @@ def main():
             ["5", "15", "1411.70", "1110.00—1768.20"],
             ["合计 / 总体", "203", "480.48", "108.49—1768.20"],
         ]
-        add(make_table(t2_headers, t2_rows, [2000, 2400, 2600, 3465], alignments=["center", "center", "center", "center"], bold_cells={(5, 0), (5, 1), (5, 2), (5, 3)}))
+        add(make_table(t2_headers, t2_rows, [2000, 2400, 2600, 3465], alignments=["center", "center", "center", "center"], bold_cells={(5, 0), (5, 1), (5, 2), (5, 3)}, keep_together=True))
         add(make_para(
             "MDPI43tablefooter",
             "注：每只鸡仅包含一次双视角采集和一条体重真值，统计分析的独立评价单位为个体鸡只。周龄仅用于描述队列构成与构建周龄分层交叉验证划分，不作为模型输入特征。"
@@ -793,7 +805,7 @@ def main():
             ["侧视", "203", "0.9710 ± 0.0279", "0.9758", "0.6325", "0.9888"],
             ["俯视", "201", "0.9670 ± 0.0630", "0.9816", "0.3437", "0.9888"],
         ]
-        add(make_table(t3_headers, t3_rows, [1400, 1800, 2465, 1600, 1600, 1600], alignments=["center", "center", "center", "center", "center", "center"]))
+        add(make_table(t3_headers, t3_rows, [1400, 1800, 2465, 1600, 1600, 1600], alignments=["center", "center", "center", "center", "center", "center"], keep_together=True))
         add(make_para(
             "MDPI43tablefooter",
             "注：人工多边形栅格化后执行与模型输出一致的5 × 5闭/开运算与最大外轮廓填充。侧视IoU < 0.90、 < 0.75与 < 0.50的图像分别为3、1和0幅；俯视对应为6、3和1幅。所有有效对照样本（含低IoU案例）均保留于统计及下游回归中；纳入B159、B203后全406幅俯视平均IoU为0.9658。"
@@ -815,7 +827,7 @@ def main():
             ["B+I", "18", "54.45 ± 2.57", "92.44", "10.23", "0.932"],
             ["B+P+I", "30", "51.67 ± 3.00", "86.07", "9.92", "0.941"],
         ]
-        add(make_table(t4_headers, t4_rows, [1600, 1400, 2265, 1750, 1750, 1700], alignments=["left", "center", "center", "center", "center", "center"], bold_cells={(3, 2), (3, 3), (3, 4), (3, 5)}))
+        add(make_table(t4_headers, t4_rows, [1600, 1400, 2265, 1750, 1750, 1700], alignments=["left", "center", "center", "center", "center", "center"], bold_cells={(3, 2), (3, 3), (3, 4), (3, 5)}, keep_together=True))
         add(make_para(
             "MDPI43tablefooter",
             "注：203只鸡、固定分割掩码及3次5折周龄分层划分完全一致，不输入日龄。MAE报告3次重复均值 ± 样本标准差，其余指标为3次重复均值；粗体表示GBDT基准内的最低误差/最高R²点估计。下文成对差值均基于未舍入原值计算，与表内保留两位小数后的直接相减可能存在0.01 g舍入差异。"
@@ -863,7 +875,7 @@ def main():
             ["俯视 B+P", "11", "56.52 ± 1.34", "95.79", "0.928"],
             ["双视角 B+P", "22", "53.53 ± 3.54", "89.89", "0.936"],
         ]
-        add(make_table(t5_headers, t5_rows, [2400, 1500, 2665, 2000, 1900], alignments=["left", "center", "center", "center", "center"], bold_cells={(5, 2), (5, 3), (5, 4)}))
+        add(make_table(t5_headers, t5_rows, [2400, 1500, 2665, 2000, 1900], alignments=["left", "center", "center", "center", "center"], bold_cells={(5, 2), (5, 3), (5, 4)}, keep_together=True))
         add(make_para(
             "MDPI43tablefooter",
             "注：全部配置使用相同的203只双视角合格队列及一致划分，MAE报告3次重复均值 ± 样本标准差，RMSE与R²为重复均值。B与B+P层级内严格匹配单双视角特征类型，以避免特征集不对等放大视角差异；成对差值由未舍入原值计算。"
@@ -909,7 +921,7 @@ def main():
             ["B+I", "25.80", "138.49", "200.45"],
             ["B+P+I", "27.91", "141.79", "190.35"],
         ]
-        add(make_table(t6_headers, t6_rows, [2200, 2600, 2800, 2865], alignments=["left", "center", "center", "center"], bold_cells={(2, 1), (2, 2), (3, 3)}))
+        add(make_table(t6_headers, t6_rows, [2200, 2600, 2800, 2865], alignments=["left", "center", "center", "center"], bold_cells={(2, 1), (2, 2), (3, 3)}, keep_together=True))
         add(make_para(
             "MDPI43tablefooter",
             "注：每只鸡先对其3次折外绝对误差取均值，再在203只鸡间采用线性插值计算分位数（非平均预测值的绝对误差）；粗体标示各分位列最小值，仅作描述性比较。"
@@ -930,7 +942,7 @@ def main():
             ["RF", "52.89 ± 1.25", "50.71 ± 2.14", "51.73 ± 1.31", "50.48 ± 3.21", "51.69 ± 2.35"],
             ["Ridge", "61.83 ± 0.32", "70.01 ± 1.72", "62.24 ± 0.94", "73.81 ± 1.86", "68.60 ± 1.81"],
         ]
-        add(make_table(t7_headers, t7_rows, [1965, 1700, 1700, 1700, 1700, 1700], alignments=["left", "center", "center", "center", "center", "center"], bold_cells={(0, 5), (1, 4), (2, 1)}))
+        add(make_table(t7_headers, t7_rows, [1965, 1700, 1700, 1700, 1700, 1700], alignments=["left", "center", "center", "center", "center", "center"], bold_cells={(0, 5), (1, 4), (2, 1)}, keep_together=True))
         add(make_para(
             "MDPI43tablefooter",
             "注：MAE报告3次重复均值 ± 样本标准差；粗体为各回归器行内最低MAE点估计。GBDT为本文特征消融标准基准，RF为随机森林，Ridge为岭回归；成对差值由未舍入原值计算。"
@@ -1231,6 +1243,8 @@ def run_full_qa():
 
         doc_root = etree.fromstring(z.read("word/document.xml"))
         body = doc_root.find(W + "body")
+        sect_pr = body.find(W + "sectPr")
+        assert sect_pr is not None and sect_pr.find(W + "bidi") is None, "RTL <w:bidi/> still present in sectPr!"
         all_paras = []
         ref_paras = []
         eq_paras = []

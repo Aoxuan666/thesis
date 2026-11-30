@@ -1,0 +1,66 @@
+﻿序号,相对路径,文件类型,所属子目录,功能模块,文件编码,代码行数,字节数(B),公开声明类型,核心职责说明
+1,Resources/DatabaseQueryConfig.json,.json,Resources,运行时配置,UTF-8,62,1527,—,通用白名单数据库读表接口配置（/open/db/query 与 dict/house/robot 预置查询）
+2,Resources/MonitoringPointConfig.json,.json,Resources,运行时配置,UTF-8,60,2541,—,固定环境监测点配置（Demo/Backend 模式、数据源、P01~P04 布局与标准/扩展阈值）
+3,Resources/RobotBackendConfig.json,.json,Resources,运行时配置,UTF-8,21,818,—,后端底盘转发控制配置（authMode、Bearer/Login/OpenSign 参数与 5 条控制路由模板）
+4,Resources/WebBridgeConfig.json,.json,Resources,运行时配置,UTF-8,15,371,—,WebGL 与宿主前端通信桥配置（targetOrigin、位姿/环境/监测点推送间隔与开关）
+5,Script/CageColumnAnchorAutoSetup.cs,.cs,Script,参数化建模,GB18030,172,5129,CageColumnAnchorAutoSetup,四层笼架预制体包围盒计算与 AnchorTemplate_F01..F04 自动标定
+6,Script/CageHouseEditorGenerator.cs,.cs,Script,参数化建模,GB18030,833,21697,CageHouseEditorGenerator; CageDirection; GenerateAxis,编辑器专用鸡舍生成器（保留 Prefab 链接、支持 Undo 与场景脏标记）
+7,Script/CageHouseGenerator.cs,.cs,Script,参数化建模,UTF-8-BOM,1083,32945,CageHouseGenerator; CageDirection; GenerateAxis,主参数化鸡舍生成器（7×63×4 笼位、Anchor 字典、前后/左右编号翻转与 Prefab 导出）
+8,Script/CameraSwitcher.cs,.cs,Script,视角与工具,UTF-8,191,5377,CameraSwitcher,多预设相机切换器（Z 键循环、索引/名称切换与 WebBridge camera-changed 广播）
+9,Script/CharacterMove.cs,.cs,Script,视角与工具,GB18030,57,1704,CharacterMove,基础漫游移动与 A/D 离散角度平滑转向脚本
+10,Script/FixedMonitoringPoint.cs,.cs,Script,固定监测点,UTF-8,424,13997,FixedMonitoringPoint; PointState,单个固定监测点状态（4 态）、MaterialPropertyBlock 颜色与 8 项文本刷新
+11,Script/FixedMonitoringPointApiClient.cs,.cs,Script,固定监测点,UTF-8,1364,40985,FixedMonitoringPointApiClient; DataSourceMode,多数据源环境监测点轮询客户端（fieldMap、25 别名、扩展指标与自研 JsonReader）
+12,Script/FixedMonitoringPointBillboard.cs,.cs,Script,固定监测点,UTF-8,57,1709,FixedMonitoringPointBillboard,固定监测点三维卡片相机朝向与按距更新（兼容 Built-in RP 与 URP）
+13,Script/FixedMonitoringPointBillboardRenderer.cs,.cs,Script,固定监测点,UTF-8,14,326,FixedMonitoringPointBillboardRenderer,挂于监测点卡片背景的 OnWillRenderObject 朝向兜底脚本
+14,Script/FixedMonitoringPointClick.cs,.cs,Script,固定监测点,UTF-8,11,227,FixedMonitoringPointClick,固定监测点球体与背景卡片的 OnMouseDown 点击切换代理
+15,Script/FixedMonitoringPointSystem.cs,.cs,Script,固定监测点,UTF-8,1653,58062,FixedMonitoringPointSystem,固定监测点总控（鸡舍包围盒探测、2×N 自动布点、离线看门狗、阈值告警与演示数据）
+16,Script/MonitoringPointBootstrap.cs,.cs,Script,固定监测点,UTF-8,58,2093,MonitoringPointBootstrap,AfterSceneLoad 自动激活场景中休眠的 FixedMonitoringPointSystem
+17,Script/MonitoringPointTypes.cs,.cs,Script,固定监测点,UTF-8,352,12208,MonitorPointSample; MonitorPointDefinition; MonitorMetricSetting; MonitorFieldMapping; MonitorDataSourceConfig; MonitoringPointSettings,固定监测点采样数据、点位定义、指标阈值、字段映射与配置数据模型
+18,Script/RobotEnvironmentInfoPanel.cs,.cs,Script,机器人面板,UTF-8,538,17419,RobotEnvironmentInfoPanel,旧版机器人头顶大尺寸环境信息卡（按 XZ 最近邻读取固定监测点，已被 Follow 面板替代）
+19,Script/RobotFollowInfoPanel.cs,.cs,Script,机器人面板,UTF-8,628,21620,RobotFollowInfoPanel,现役机器人头顶跟随状态卡（对齐包围盒顶部、每 0.2s 同步 HUD 快照与双语）
+20,Script/RobotSceneController.cs,.cs,Script,机器人控制,UTF-8,101,3278,RobotSceneController; PositionChangedEvent,场景机器人本地键盘/脚本驱动位置控制器与 onPositionChanged 事件
+21,Script/SceneMeshStatsReporter.cs,.cs,Script,性能诊断,UTF-8,298,8402,SceneMeshStatsReporter; MeshObjectStats,场景顶点数与三角面数统计工具（F8 快捷键与 Top-N 网格明细输出）
+22,Script/SlamwareUnityMapper.cs,.cs,Script,机器人定位,UTF-8,85,2387,SlamwareMapInfo; SlamwareUnityCalibration; SlamwareUnityMapper,思岚栅格地图到 SLAM 坐标与 2D 相似变换轻量映射器
+23,Script/WebGLFirstLoadTimeReporter.cs,.cs,Script,性能诊断,UTF-8,66,2159,WebGLFirstLoadTimeReporter,AfterSceneLoad 自动上报 WebGL 首屏加载耗时并叠层展示 12s
+24,Script/WebGLLoadTimePlugin.jslib,.jslib,Script,WebGL 插件,UTF-8,17,468,—,Emscripten JS 插件：通过 performance.now() 向 Unity 提供页面加载秒数
+25,Script/WebGL导入Vue使用教程.md,.md,Script,集成文档,UTF-8,564,15687,—,Unity WebGL 接入 Vue 3 + Vite（iframe 与直接加载 Loader 方案）及 Nginx 部署指南
+26,Script/Common/OpenApiSigner.cs,.cs,Script/Common,公共签名,UTF-8,294,10025,OpenApiSigner,七段式 HMAC-SHA256 开放接口签名工具（RFC 3986 编码、/prod-api 前缀剥离）
+27,Script/Database/DatabaseTableClient.cs,.cs,Script/Database,数据库读表,UTF-8,1232,37576,DatabaseTableClient; DatabaseJson; JsonNumber,WebGL 安全 HTTP 白名单读表客户端（含 10 种条件算子、可选签名与自研 DatabaseJson）
+28,Script/Database/DatabaseTableDemo.cs,.cs,Script/Database,数据库读表,UTF-8,92,2628,DatabaseTableDemo,数据库白名单接口连通性联调示例脚本（默认查询 sys_dict_data）
+29,Script/Database/DatabaseTableTypes.cs,.cs,Script/Database,数据库读表,UTF-8,470,13764,DatabaseFilter; DatabaseParam; DatabaseQueryDefinition; DatabaseQueryConfig; TableColumnInfo; TableRow; TableQueryResult,数据库查询配置、过滤条件与强类型 TableRow/TableQueryResult 数据模型
+30,Script/Editor/CageHouseGeneratorInspector.cs,.cs,Script/Editor,编辑器工具,UTF-8,141,4661,CageHouseGeneratorInspector,CageHouseGenerator 自定义 Inspector（折叠数组、Left/Right 下拉与英文标签映射）
+31,Script/Editor/MonitoringPointLayoutTool.cs,.cs,Script/Editor,编辑器工具,UTF-8,326,10935,MonitoringPointLayoutTool,Scene 视图监测点拖拽布局窗口，支持写回或重置 MonitoringPointConfig.json
+32,Script/Editor/WebGLBuildTool.cs,.cs,Script/Editor,编辑器工具,UTF-8,577,21573,WebGLBuildTool,WebGL 一键构建与 7 项配置检查工具（8 项 PlayerSettings 规范化、原子备份回滚）
+33,Script/shiyanshi/RobotBackendMotionClient.cs,.cs,Script/shiyanshi,机器人控制,UTF-8,785,27516,RobotBackendMotionClient; AuthMode; RobotBackendSettings,RuoYi-Vue-Plus 后端转发底盘控制客户端（Bearer/Login/OpenSign 3 鉴权与 5 控制路由）
+34,Script/shiyanshi/RobotLocalPoseClient.cs,.cs,Script/shiyanshi,机器人定位,UTF-8,122,3645,RobotLocalPoseClient,思岚底盘 192.168.12.1:1448 本地低延迟位姿客户端（0.15s 轮询与云端切换兜底）
+35,Script/shiyanshi/RobotMapLocator.cs,.cs,Script/shiyanshi,机器人定位,UTF-8,898,28609,RobotMapLocator; RobotHeadingMode; RobotCalibrationPoint,最小二乘 3×3 高斯消元 2D 仿射标定定位、TSV 误差检验与速度自适应平滑移动
+36,Script/shiyanshi/RobotMotionApiClient.cs,.cs,Script/shiyanshi,机器人控制,UTF-8,620,20440,RobotMotionApiClient; GoHomeState; MotionChannel,思岚底盘运动与回充统一客户端（Local/Backend/Auto 故障转移、0.65s 节流与 6 态回充）
+37,Script/shiyanshi/RobotMotionHoldButton.cs,.cs,Script/shiyanshi,机器人控制,UTF-8,87,2195,RobotMotionHoldButton,按住连续移动 UI 按钮（每 0.7s 触发一次 800ms 底盘步进，松手即停）
+38,Script/shiyanshi/RobotOpenApiClient.cs,.cs,Script/shiyanshi,机器人通信,UTF-8-BOM,1199,38506,RobotOpenApiClient; RobotRuntimeState; RobotOpenApiResponseBase; RobotOpenStatusResponse; RobotOpenStatusListResponse; RobotOpenStatusListData; RobotOpenStatusData; RobotOpenEnvironmentData; RobotStatusMessage; RobotStatusData; RobotEnvironmentSensors,云端机器人状态与列表 OpenAPI 客户端（1s 硬下限、429 退避、8 态状态机与栋舍联动）
+39,Script/shiyanshi/RobotRealtimeRouteByTransform.cs,.cs,Script/shiyanshi,机器人定位,UTF-8-BOM,126,3258,RobotRealtimeRouteByTransform,基于 LineRenderer 的机器人实时轨迹绘制（防跳变清轨与 5000 点缓冲上限）
+40,Script/shiyanshi/WebGLCameraController.cs,.cs,Script/shiyanshi,视角与工具,GB18030,199,5946,WebGLCameraController,球面轨道主相机控制器（鼠键旋转/平移/缩放、触控单双指、UI 穿透防护与目标跟随）
+41,Script/UI/CrispTextOverlay.cs,.cs,Script/UI,HUD 界面,UTF-8,270,9314,CrispTextOverlay,为 uGUI Text 叠加 TextMeshProUGUI SDF 高清文字层并支持字形覆盖检测与自动回退
+42,Script/UI/CrispUIEnhancer.cs,.cs,Script/UI,HUD 界面,UTF-8,36,1021,CrispUIEnhancer,每 0.5s 扫描并自动为新增 uGUI Text 挂载 CrispTextOverlay 的增强器
+43,Script/UI/EnvironmentTrendChart.cs,.cs,Script/UI,HUD 界面,UTF-8,266,9805,EnvironmentTrendChart; DisplayMode,基于 MaskableGraphic 的零依赖环境折线图控件（支持 4 线归一化与单指标模式）
+44,Script/UI/PoultryTwinHUDActions.cs,.cs,Script/UI,HUD 界面,UTF-8,1400,59977,PoultryTwinHUDActions,HUD 全交互动作中枢（视角控制、异常/趋势弹窗、机器人控制抽屉、巡检启停与导出）
+45,Script/UI/PoultryTwinHUDBuilder.cs,.cs,Script/UI,HUD 界面,UTF-8,731,44164,PoultryTwinHUDBuilder,1920×1080 仪表盘程序化构建器（6 大面板全量生成与分模块局部刷新）
+46,Script/UI/PoultryTwinHUDButtonHook.cs,.cs,Script/UI,HUD 界面,UTF-8,80,2524,PoultryTwinHUDActionType; PoultryTwinHUDButtonHook,实现 IPointerClickHandler 的持久化 HUD 按钮动作钩子（12 类动作）
+47,Script/UI/PoultryTwinHUDController.cs,.cs,Script/UI,HUD 界面,UTF-8,936,36137,PoultryTwinHUDController; EnvironmentSnapshot; RobotSnapshot,HUD 数据绑定中心（机器人/环境快照、30 分钟历史滑窗、通道指示灯与电量条）
+48,Script/UI/PoultryTwinHUDLanguageSwitcher.cs,.cs,Script/UI,HUD 界面,UTF-8,763,27792,PoultryTwinHUDLanguageSwitcher; Language,全界面中英文双语一键切换器（缓存原文、动态转译、布局微调与 3D 卡片联动）
+49,Script/WebGl/PoultryTwinWebBridge.cs,.cs,Script/WebGl,WebGL 桥接,UTF-8,1162,37005,PoultryTwinWebBridge,浏览器与 Unity 双向通信中枢（18 条入站命令分发、11 类出站事件节流推送与 ack）
+50,Script/WebGl/WebBridgeBootstrap.cs,.cs,Script/WebGl,WebGL 桥接,UTF-8,80,2777,WebBridgeBootstrap,AfterSceneLoad 读取 WebBridgeConfig.json 自动创建 PoultryTwinBridge 单例
+51,Script/WebGl/WebBridgeJson.cs,.cs,Script/WebGl,WebGL 桥接,UTF-8,421,12284,WebBridgeJson,无第三方依赖的只读扁平 JSON 扫描器（支持 Unicode 转义与顶层对象数组切分）
+52,Script/WebGl/WebBridgeMessages.cs,.cs,Script/WebGl,WebGL 桥接,UTF-8,158,4676,WebBridgeEvents; WebBridgeActions; WebBridgeReadyPayload; WebBridgeRobotPosePayload; WebBridgeAbnormalPayload; WebBridgeEnvironmentPayload; WebBridgeTaskPayload; WebBridgeCameraPayload; WebBridgeAckPayload; WebBridgeLogPayload; WebBridgeMonitorPointPayload; WebBridgeMonitorPointList,WebBridge 18 命令名、11 事件名常量及 9 个可序列化 Payload 定义
+53,Script/WebGl/WebBridgeSettings.cs,.cs,Script/WebGl,WebGL 桥接,UTF-8,53,2160,WebBridgeSettings,WebBridgeConfig.json 对应的 13 项运行时通信配置数据结构
+54,Script/yichangweizhi/AbnormalChickenApiClient.cs,.cs,Script/yichangweizhi,异常检测,UTF-8,2013,63559,AbnormalChickenApiClient,巡检异常增量同步核心（OpenApiSigner、afterId 游标、truncated 续拉、清库检测与 JSON 规范化）
+55,Script/yichangweizhi/AbnormalEventActions.cs,.cs,Script/yichangweizhi,异常检测,UTF-8-BOM,816,35646,AbnormalEventActions,异常点三维聚焦高亮闪烁（4.32s）与 1040×650 详情模态框及规范笼号格式化
+56,Script/yichangweizhi/AbnormalExcelExporter.cs,.cs,Script/yichangweizhi,异常检测,UTF-8,316,11458,AbnormalExcelExporter,零依赖 Excel 2003 XML（.xls）按异常类型分 Sheet 二维笼位矩阵导出器
+57,Script/yichangweizhi/AbnormalFpsExperiment.cs,.cs,Script/yichangweizhi,性能诊断,UTF-8-BOM,339,10602,AbnormalFpsExperiment,0~500 梯度异常标记渲染帧率与内存压测实验工具（输出 abnormal_fps_results.csv）
+58,Script/yichangweizhi/AbnormalInfoPanelBillboard.cs,.cs,Script/yichangweizhi,异常检测,UTF-8,78,2059,AbnormalInfoPanelBillboard,世界空间异常信息卡片全向相机公告牌脚本
+59,Script/yichangweizhi/AbnormalInfoPanelView.cs,.cs,Script/yichangweizhi,异常检测,UTF-8,898,33285,AbnormalInfoPanelView,世界空间异常卡片（320×170）与红色连接线绘制、中英文刷新及本地/远程图片加载
+60,Script/yichangweizhi/AbnormalMarker.cs,.cs,Script/yichangweizhi,异常检测,UTF-8,38,1020,AbnormalMarker,三维异常标记数据载体与点击打开详情转发组件
+61,Script/yichangweizhi/AbnormalPanelClickProxy.cs,.cs,Script/yichangweizhi,异常检测,UTF-8,33,700,AbnormalPanelClickProxy,三维异常卡片 BoxCollider 点击代理组件
+62,Script/yichangweizhi/AbnormalVisualizer.cs,.cs,Script/yichangweizhi,异常检测,UTF-8-BOM,1156,37139,AbnormalVisualizer; AbnormalItem; AbnormalResponse; CurrentInspectionExceptionResponse; CurrentInspectionExceptionData,异常字段归一化、Col/Row/Tier 到锚点映射、同笼黄金角防重叠偏移与三维标记管理
+63,Script/yichangweizhi/CageNumberLabelBillboard.cs,.cs,Script/yichangweizhi,参数化建模,UTF-8,60,1680,CageNumberLabelBillboard,3D 笼号 TextMesh 标签 Y 轴直立朝向相机公告牌脚本
+64,Script/yichangweizhi/ExcelFileDownload.jslib,.jslib,Script/yichangweizhi,WebGL 插件,UTF-8,19,640,—,Emscripten JS 插件：通过 Blob + <a download> 在浏览器中触发 .xls 下载
+65,Script/yichangweizhi/PhotoPreviewLoader.cs,.cs,Script/yichangweizhi,异常检测,GB18030,40,992,PhotoPreviewLoader,独立 RawImage 远程异常照片下载预览脚本

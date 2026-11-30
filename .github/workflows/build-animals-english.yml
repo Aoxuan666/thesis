@@ -1,0 +1,115 @@
+name: Cloud Build & QA - Full-English MDPI Animals Submission
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_to_main:
+        description: 'Commit verified English docx and submission checklist directly to main'
+        type: boolean
+        required: true
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build-animals-english.yml'
+      - 'scripts_animals_en/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_qa_animals_en:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install LibreOffice (Writer + Math), Liberation/DejaVu/Math fonts, and Python venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-writer \
+            libreoffice-math \
+            fonts-opensymbol \
+            fonts-liberation \
+            fonts-dejavu-core \
+            python3-venv
+          fc-cache -fv
+
+      - name: Set up Python virtual environment
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --upgrade pip
+          /tmp/venv/bin/pip install python-docx lxml pymupdf pillow
+
+      - name: Build full-English MDPI Animals manuscript and run automated + visual QA
+        env:
+          SRC_DOCX: 肉鸡视觉估重_引言扩充_33篇文献版(1).docx
+          OUT_DOCX: Broiler_Visual_Weight_Estimation_Animals_Manuscript_EN.docx
+          OUT_REPORT: Broiler_Visual_Weight_Estimation_Animals_EN_Submission_Checklist.md
+          QA_OUT_DIR: /tmp/qa_animals_en_out
+          RUN_PDF_QA: '1'
+        run: |
+          /tmp/venv/bin/python scripts_animals_en/build_animals_english.py
+          ls -lh Broiler_Visual_Weight_Estimation_Animals_Manuscript_EN.docx Broiler_Visual_Weight_Estimation_Animals_EN_Submission_Checklist.md /tmp/qa_animals_en_out
+
+      - name: Publish Step Summary
+        if: always()
+        run: |
+          if [ -f /tmp/qa_animals_en_out/QA_REPORT.md ]; then
+            cat /tmp/qa_animals_en_out/QA_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload built English manuscript, preview PDF, patched figures, and QA contact sheets
+        uses: actions/upload-artifact@v4
+        with:
+          name: animals-english-submission-and-qa
+          path: |
+            Broiler_Visual_Weight_Estimation_Animals_Manuscript_EN.docx
+            Broiler_Visual_Weight_Estimation_Animals_EN_Submission_Checklist.md
+            /tmp/qa_animals_en_out/QA_REPORT.md
+            /tmp/qa_animals_en_out/qa_sheet_*.jpg
+            /tmp/qa_animals_en_out/page_*.png
+            /tmp/qa_animals_en_out/patched_fig*.png
+            /tmp/qa_animals_en_out/*.pdf
+          retention-days: 30
+
+      - name: Publish English QA report, patched figures, and contact sheets to cloud-qa-animals-en branch
+        run: |
+          QA_WORK="/tmp/publish_qa_animals_en"
+          rm -rf "$QA_WORK"
+          mkdir -p "$QA_WORK/qa"
+          cp /tmp/qa_animals_en_out/QA_REPORT.md "$QA_WORK/qa/"
+          cp /tmp/qa_animals_en_out/qa_sheet_*.jpg "$QA_WORK/qa/"
+          cp /tmp/qa_animals_en_out/page_*.png "$QA_WORK/qa/"
+          cp /tmp/qa_animals_en_out/patched_fig*.png "$QA_WORK/qa/"
+          cd "$QA_WORK"
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.quotepath false
+          git checkout -b cloud-qa-animals-en
+          git add .
+          git commit -m "qa: cloud build report, localized figures, and visual contact sheets for English Animals manuscript"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin cloud-qa-animals-en
+
+      - name: Commit verified English manuscript and submission checklist directly to main
+        if: ${{ github.event_name == 'push' || inputs.commit_to_main == true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.quotepath false
+          git add Broiler_Visual_Weight_Estimation_Animals_Manuscript_EN.docx Broiler_Visual_Weight_Estimation_Animals_EN_Submission_Checklist.md
+          if git diff --cached --quiet; then
+            echo "No changes to English Animals manuscript"
+          else
+            git commit -m "docs: publish cloud-built full-English MDPI Animals submission manuscript and checklist [skip ci]"
+            git push origin HEAD:main
+          fi

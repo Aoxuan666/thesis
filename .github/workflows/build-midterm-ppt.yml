@@ -1,0 +1,108 @@
+name: Cloud Build & QA - Second Mid-Term Defense PPT
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_to_main:
+        description: 'Commit verified condensed & styled PPTX directly to main'
+        type: boolean
+        required: true
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build-midterm-ppt.yml'
+      - 'scripts_ppt/**'
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_qa_midterm_ppt:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install LibreOffice Impress, CJK fonts, and Python venv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-impress \
+            fonts-noto-cjk \
+            fonts-liberation \
+            fonts-dejavu-core \
+            python3-venv
+          fc-cache -fv
+
+      - name: Set up Python virtual environment
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install --upgrade pip
+          /tmp/venv/bin/pip install python-pptx lxml pillow pymupdf
+
+      - name: Build condensed & styled PPTX and run LibreOffice + PyMuPDF QA
+        env:
+          SRC_PPTX: 第二次中期答辩_去除副标题_标题位置统一版.pptx
+          OUT_PPTX: 第二次中期答辩_去除副标题_标题位置统一版.pptx
+          QA_OUT_DIR: /tmp/qa_midterm_ppt
+          RUN_PDF_QA: '1'
+        run: |
+          /tmp/venv/bin/python scripts_ppt/build_midterm_ppt.py
+          ls -lh 第二次中期答辩_去除副标题_标题位置统一版.pptx /tmp/qa_midterm_ppt
+
+      - name: Publish Step Summary
+        run: |
+          cat /tmp/qa_midterm_ppt/QA_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload built PPTX, preview PDF, and QA contact sheets as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: midterm-ppt-and-qa
+          path: |
+            第二次中期答辩_去除副标题_标题位置统一版.pptx
+            /tmp/qa_midterm_ppt/QA_REPORT.md
+            /tmp/qa_midterm_ppt/qa_sheet_*.jpg
+            /tmp/qa_midterm_ppt/slide_*.png
+            /tmp/qa_midterm_ppt/*.pdf
+          retention-days: 30
+
+      - name: Publish QA report and visual contact sheets to cloud-qa-midterm-ppt branch
+        run: |
+          QA_WORK="/tmp/publish_qa_midterm_ppt"
+          rm -rf "$QA_WORK"
+          mkdir -p "$QA_WORK/qa"
+          cp /tmp/qa_midterm_ppt/QA_REPORT.md "$QA_WORK/qa/"
+          cp /tmp/qa_midterm_ppt/qa_sheet_*.jpg "$QA_WORK/qa/"
+          cp /tmp/qa_midterm_ppt/slide_*.png "$QA_WORK/qa/"
+          cd "$QA_WORK"
+          git init
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.quotepath false
+          git checkout -b cloud-qa-midterm-ppt
+          git add .
+          git commit -m "qa: cloud build report and LibreOffice visual contact sheets for mid-term PPT"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin cloud-qa-midterm-ppt
+
+      - name: Commit verified PPTX directly to main
+        if: ${{ github.event_name == 'push' || inputs.commit_to_main == true }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.quotepath false
+          git add 第二次中期答辩_去除副标题_标题位置统一版.pptx
+          if git diff --cached --quiet; then
+            echo "No changes to mid-term PPTX"
+          else
+            git commit -m "docs: publish cloud-built condensed and styled mid-term defense PPT (16 slides) [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

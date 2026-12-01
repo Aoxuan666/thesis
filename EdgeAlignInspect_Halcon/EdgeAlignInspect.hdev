@@ -4,8 +4,8 @@
 <interface/>
 <body>
 <c>* ==============================================================================</c>
-<c>* EdgeAlignInspect 完整 Halcon 流程脚本</c>
-<c>* 提取自 TemplateEdgeInspectProcessor.cs (HalconDotNet)</c>
+<c>* EdgeAlignInspect 完整 Halcon 流程脚本 (v2 - 防ROI漂移/防飞优化版)</c>
+<c>* 提取自 TemplateEdgeInspectProcessor.cs (HalconDotNet) 并针对 HDevelop 实测优化</c>
 <c>* 支持在 HDevelop 中直接打开运行，无需外部 .hdvp 过程文件</c>
 <c>* ==============================================================================</c>
 <c></c>
@@ -15,33 +15,52 @@
 <c>* ------------------------------------------------------------------------------</c>
 <c>* 0. 路径与流程参数配置 (对应 EdgeInspectJob)</c>
 <c>* ------------------------------------------------------------------------------</c>
-<c>* 示教图与当前检测图路径（请替换为你的实际图片路径）</c>
+<c>* 示教图路径与待检测图路径列表（支持单张或多张连续测试，请替换为你的图片路径）</c>
 <l>RefImagePath := 'D:/images/ref.bmp'</l>
-<l>CurImagePath := 'D:/images/cur.bmp'</l>
+<l>CurImagePaths := ['D:/images/cur.bmp']</l>
 <c></c>
-<c>* true: 运行时在窗口中手画ROI; false: 使用下方预设坐标</c>
+<c>* 交互画 ROI 与示教缓存持久化开关：</c>
+<c>*   UseInteractiveDraw := true  -> 在示教图上手画 ROI，并自动保存到 TeachCacheDir</c>
+<c>*   UseInteractiveDraw := false -> 若 LoadSavedTeach=true 且缓存存在，自动加载上次示教结果；</c>
+<c>*                                  否则使用下方预设 ROI 坐标重新示教</c>
 <l>UseInteractiveDraw := true</l>
+<l>SaveTeachToDisk := true</l>
+<l>LoadSavedTeach := true</l>
+<l>TeachCacheDir := './edge_align_teach_cache'</l>
+<c>* 多图连续运行时，是否在每张图结果显示后暂停 (HDevelop 调试可设为 true)</c>
+<l>PauseBetweenFrames := false</l>
 <c></c>
 <c>* --- 模板匹配参数 ---</c>
-<c>* 是否启用模板匹配</c>
 <l>MatchEnabled := true</l>
 <c>* true: Canny外轮廓XLD模板; false: 灰度图形状模板</c>
 <l>UseOuterContourOnly := true</l>
-<c>* 是否限定模板搜索区域</c>
+<c>* 是否限定检测图模板搜索区域（重复特征/多焊盘场景强烈建议开启）</c>
 <l>UseTemplateSearchRoi := false</l>
-<c>* 0 = 自动金字塔层数，或指定正整数层数</c>
-<l>MatchNumLevels := 0</l>
-<c>* 匹配角度起始值与范围 (rad)</c>
+<c>* 金字塔层数: 推荐使用 'auto'（注意 create_shape_model_xld 不接受 0）</c>
+<l>MatchNumLevels := 'auto'</l>
+<c>* 匹配角度起始值与范围 (rad)，需覆盖工件可能的最大旋转范围</c>
 <l>MatchAngleStart := rad(-30)</l>
 <l>MatchAngleExtent := rad(60)</l>
-<c>* 最小匹配分数</c>
-<l>MatchMinScore := 0.5</l>
+<c>* 最小匹配分数 / 贪婪度 / 亚像素精度 / 极性度量</c>
+<l>MatchMinScore := 0.65</l>
+<l>MatchGreediness := 0.5</l>
+<l>MatchSubPixel := 'least_squares_high'</l>
+<l>XldMatchMetric := 'ignore_local_polarity'</l>
+<l>ImageMatchMetric := 'use_polarity'</l>
+<c>* 多候选防跳变参数：最多取前 N 个候选；当多个候选分数接近最高分时优先选离示教基准最近的</c>
+<l>MatchMaxCandidates := 5</l>
+<l>CandidateScoreMargin := 0.05</l>
+<c>* 防飞安全阈值 (0.0 表示不限制；可按产线实际最大偏差设置如 300.0 px / 25.0 deg)</c>
+<l>MaxAllowedShiftPx := 0.0</l>
+<l>MaxAllowedAngleDiffDeg := 0.0</l>
 <c></c>
 <c>* --- 外轮廓提取参数 (UseOuterContourOnly = true 时生效) ---</c>
 <l>EdgeSigma := 1.0</l>
 <l>EdgeLowThreshold := 20.0</l>
 <l>EdgeHighThreshold := 40.0</l>
 <l>FeatureMinDistancePx := 4.0</l>
+<c>* 轮廓提取时向内收缩 ROI 边界像素数，避免 ROI 切边引入伪边缘</c>
+<l>TemplateBorderErodePx := 2.0</l>
 <c></c>
 <c>* --- 基准模式配置 ---</c>
 <c>* true: 使用基准线判定; false: 使用检测边自拟合线判定</c>
@@ -53,6 +72,11 @@
 <c>* 角度参考模式: 'BaseLine' | 'Horizontal' | 'Vertical'</c>
 <l>AngleRefMode := 'BaseLine'</l>
 <c></c>
+<c>* --- 卡尺扫描长度自适应开关 ---</c>
+<c>* true: 自动以 ROI 的半高 (BaseLen2 / DetLen2) 作为卡尺垂直扫描半长，所画即所测</c>
+<c>* false: 使用下方手动指定的 BaseMeasureLen / DetMeasureLen</c>
+<l>AutoMatchCaliperLenToRoi := true</l>
+<c></c>
 <c>* --- 基准线卡尺参数 ---</c>
 <l>BaseNumMeasures := 30</l>
 <l>BaseMeasureLen := 20.0</l>
@@ -60,14 +84,11 @@
 <l>BaseSigma := 1.0</l>
 <l>BaseThreshold := 30.0</l>
 <l>BaseInterp := 'bicubic'</l>
-<c>* 'first' | 'last' | 'all'</c>
 <l>BaseSelect := 'first'</l>
-<c>* 'positive' | 'negative' | 'all'</c>
 <l>BaseTransition := 'negative'</l>
 <c></c>
 <c>* --- 圆基准 / 圆点基准卡尺参数 ---</c>
 <l>CircNumMeasures := 36</l>
-<c>* 向圆外扩展搜索距离 / 向圆内搜索距离</c>
 <l>CircSearchOutward := 10.0</l>
 <l>CircMeasureLen := 20.0</l>
 <l>CircMeasureWidth := 3.0</l>
@@ -85,22 +106,17 @@
 <l>DetInterp := 'bicubic'</l>
 <l>DetSelect := 'first'</l>
 <l>DetTransition := 'negative'</l>
-<c>* 正常点拟合比例 [0.10, 1.00]</c>
 <l>DetLineFitNormalRatio := 0.60</l>
 <c></c>
 <c>* --- 判定与公差参数 ---</c>
 <c>* 检测模式: 'Both' | 'BurrOnly' | 'DentOnly'</c>
 <l>DetectMode := 'Both'</l>
-<c>* 理论标称距离 (px，基准线或圆点模式使用)</c>
 <l>NominalDistancePx := 100.0</l>
-<c>* 触发NG所需连续异常点数</c>
 <l>ConsecutiveAbnormalPointCount := 1</l>
-<c>* 本地毛刺/凹陷公差 (px，负偏差为毛刺，正偏差为凹陷)</c>
 <l>BurrTolerancePx := 3.0</l>
 <l>DentTolerancePx := 3.0</l>
 <c></c>
 <c>* --- 物理公差模式 (mm) ---</c>
-<c>* true: 使用下方 mm 公差; false: 使用 px 公差</c>
 <l>UseExternalTolerance := false</l>
 <l>PixelResolutionX := 0.01</l>
 <l>PixelResolutionY := 0.01</l>
@@ -109,7 +125,7 @@
 <l>ExternalOverEdgeTolerance := 0.05</l>
 <l>ExternalCopperLeakTolerance := 0.05</l>
 <c></c>
-<c>* --- 预设 ROI 坐标 (UseInteractiveDraw = false 时生效，采用 Halcon 原生逆时针 Phi) ---</c>
+<c>* --- 预设 ROI 坐标 (未手画且未加载缓存时生效，采用 Halcon 原生逆时针 Phi) ---</c>
 <l>TplRow := 300.0</l>
 <l>TplCol := 400.0</l>
 <l>TplPhi := 0.0</l>
@@ -152,7 +168,7 @@
 <l>DetLen2 := 25.0</l>
 <c></c>
 <c>* ==============================================================================</c>
-<c>* 1. 读取示教图并转灰度 (对应 BitmapToGrayHImage)</c>
+<c>* 1. 读取示教图并准备窗口 (对应 BitmapToGrayHImage)</c>
 <c>* ==============================================================================</c>
 <l>read_image (ImageRefRaw, RefImagePath)</l>
 <l>count_channels (ImageRefRaw, RefChannels)</l>
@@ -171,6 +187,77 @@
 <l>dev_set_draw ('margin')</l>
 <l>dev_set_line_width (2)</l>
 <c></c>
+<c>* 检查是否存在已保存的示教缓存</c>
+<l>RoiCacheFile := TeachCacheDir + '/teach_rois.tup'</l>
+<l>ModelCacheFile := TeachCacheDir + '/shape_model.shm'</l>
+<l>XldCacheFile := TeachCacheDir + '/template_xld.hobj'</l>
+<l>LoadedFromCache := false</l>
+<l>ModelID := -1</l>
+<l>RefRow := TplRow</l>
+<l>RefCol := TplCol</l>
+<l>RefAngle := 0.0</l>
+<l>gen_empty_obj (TemplateFeatureXld)</l>
+<c></c>
+<l>if ((not UseInteractiveDraw) and LoadSavedTeach)</l>
+<l>    file_exists (RoiCacheFile, HasRoiCache)</l>
+<l>    file_exists (ModelCacheFile, HasModelCache)</l>
+<l>    if (HasRoiCache and ((not MatchEnabled) or HasModelCache))</l>
+<l>        read_tuple (RoiCacheFile, SavedRois)</l>
+<l>        if (|SavedRois| &gt;= 38)</l>
+<l>            CachedUseOuter := SavedRois[37]</l>
+<l>            if ((not MatchEnabled) or (CachedUseOuter == UseOuterContourOnly))</l>
+<l>                TplRow := SavedRois[0]</l>
+<l>                TplCol := SavedRois[1]</l>
+<l>                TplPhi := SavedRois[2]</l>
+<l>                TplLen1 := SavedRois[3]</l>
+<l>                TplLen2 := SavedRois[4]</l>
+<l>                SearchRow := SavedRois[5]</l>
+<l>                SearchCol := SavedRois[6]</l>
+<l>                SearchPhi := SavedRois[7]</l>
+<l>                SearchLen1 := SavedRois[8]</l>
+<l>                SearchLen2 := SavedRois[9]</l>
+<l>                BaseRow := SavedRois[10]</l>
+<l>                BaseCol := SavedRois[11]</l>
+<l>                BasePhi := SavedRois[12]</l>
+<l>                BaseLen1 := SavedRois[13]</l>
+<l>                BaseLen2 := SavedRois[14]</l>
+<l>                Base2Row := SavedRois[15]</l>
+<l>                Base2Col := SavedRois[16]</l>
+<l>                Base2Phi := SavedRois[17]</l>
+<l>                Base2Len1 := SavedRois[18]</l>
+<l>                Base2Len2 := SavedRois[19]</l>
+<l>                BaseCirc1Row := SavedRois[20]</l>
+<l>                BaseCirc1Col := SavedRois[21]</l>
+<l>                BaseCirc1Rad := SavedRois[22]</l>
+<l>                BaseCirc2Row := SavedRois[23]</l>
+<l>                BaseCirc2Col := SavedRois[24]</l>
+<l>                BaseCirc2Rad := SavedRois[25]</l>
+<l>                PointCircRow := SavedRois[26]</l>
+<l>                PointCircCol := SavedRois[27]</l>
+<l>                PointCircRad := SavedRois[28]</l>
+<l>                DetRow := SavedRois[29]</l>
+<l>                DetCol := SavedRois[30]</l>
+<l>                DetPhi := SavedRois[31]</l>
+<l>                DetLen1 := SavedRois[32]</l>
+<l>                DetLen2 := SavedRois[33]</l>
+<l>                RefRow := SavedRois[34]</l>
+<l>                RefCol := SavedRois[35]</l>
+<l>                RefAngle := SavedRois[36]</l>
+<l>                if (MatchEnabled)</l>
+<l>                    read_shape_model (ModelCacheFile, ModelID)</l>
+<l>                    if (UseOuterContourOnly)</l>
+<l>                        file_exists (XldCacheFile, HasXldCache)</l>
+<l>                        if (HasXldCache)</l>
+<l>                            read_object (TemplateFeatureXld, XldCacheFile)</l>
+<l>                        endif</l>
+<l>                    endif</l>
+<l>                endif</l>
+<l>                LoadedFromCache := true</l>
+<l>            endif</l>
+<l>        endif</l>
+<l>    endif</l>
+<l>endif</l>
+<c></c>
 <c>* 交互式绘制 ROI</c>
 <l>if (UseInteractiveDraw)</l>
 <l>    dev_display (ImageRef)</l>
@@ -183,6 +270,9 @@
 <l>        if (UseTemplateSearchRoi)</l>
 <l>            dev_disp_text ('[1b] 请绘制模板搜索 ROI (右键确认)', 'window', 40, 12, 'black', [], [])</l>
 <l>            draw_rectangle2 (WindowHandle, SearchRow, SearchCol, SearchPhi, SearchLen1, SearchLen2)</l>
+<l>            gen_rectangle2 (TmpSearch, SearchRow, SearchCol, SearchPhi, SearchLen1, SearchLen2)</l>
+<l>            dev_set_color ('yellow')</l>
+<l>            dev_display (TmpSearch)</l>
 <l>        endif</l>
 <l>    endif</l>
 <c></c>
@@ -201,32 +291,72 @@
 <l>    elseif (ReferenceBaseKind == 'CirclePair' and (UseReferenceLine or AngleRefMode == 'BaseLine'))</l>
 <l>        dev_disp_text ('[2a] 请绘制圆基准 1 (右键确认)', 'window', 12, 12, 'black', [], [])</l>
 <l>        draw_circle (WindowHandle, BaseCirc1Row, BaseCirc1Col, BaseCirc1Rad)</l>
+<l>        gen_circle_contour_xld (TmpC1, BaseCirc1Row, BaseCirc1Col, BaseCirc1Rad, 0, 6.28318, 'positive', 1)</l>
+<l>        dev_set_color ('blue')</l>
+<l>        dev_display (TmpC1)</l>
 <l>        dev_disp_text ('[2b] 请绘制圆基准 2 (右键确认)', 'window', 40, 12, 'black', [], [])</l>
 <l>        draw_circle (WindowHandle, BaseCirc2Row, BaseCirc2Col, BaseCirc2Rad)</l>
+<l>        gen_circle_contour_xld (TmpC2, BaseCirc2Row, BaseCirc2Col, BaseCirc2Rad, 0, 6.28318, 'positive', 1)</l>
+<l>        dev_display (TmpC2)</l>
 <l>    elseif (ReferenceBaseKind == 'CirclePoint')</l>
 <l>        dev_disp_text ('[2] 请绘制圆点基准 ROI (右键确认)', 'window', 12, 12, 'black', [], [])</l>
 <l>        draw_circle (WindowHandle, PointCircRow, PointCircCol, PointCircRad)</l>
+<l>        gen_circle_contour_xld (TmpCp, PointCircRow, PointCircCol, PointCircRad, 0, 6.28318, 'positive', 1)</l>
+<l>        dev_set_color ('blue')</l>
+<l>        dev_display (TmpCp)</l>
 <l>    endif</l>
 <c></c>
 <l>    dev_disp_text ('[3] 请绘制检测 ROI (右键确认)', 'window', 12, 12, 'black', [], [])</l>
 <l>    draw_rectangle2 (WindowHandle, DetRow, DetCol, DetPhi, DetLen1, DetLen2)</l>
 <l>endif</l>
 <c></c>
-<c>* ==============================================================================</c>
-<c>* 2. 模板示教阶段 (对应 Teach / ExtractOuterContourPoints / TeachFromOuterContourPoints)</c>
-<c>* ==============================================================================</c>
-<l>ModelID := -1</l>
-<l>RefRow := TplRow</l>
-<l>RefCol := TplCol</l>
-<l>RefAngle := 0.0</l>
-<l>gen_empty_obj (TemplateFeatureXld)</l>
+<c>* 锁定不可变的示教参考 ROI 副本，防止多帧循环中误改基准坐标导致累积漂移</c>
+<l>RefTplRow := TplRow</l>
+<l>RefTplCol := TplCol</l>
+<l>RefTplPhi := TplPhi</l>
+<l>RefBaseRow := BaseRow</l>
+<l>RefBaseCol := BaseCol</l>
+<l>RefBasePhi := BasePhi</l>
+<l>RefBase2Row := Base2Row</l>
+<l>RefBase2Col := Base2Col</l>
+<l>RefBase2Phi := Base2Phi</l>
+<l>RefBaseCirc1Row := BaseCirc1Row</l>
+<l>RefBaseCirc1Col := BaseCirc1Col</l>
+<l>RefBaseCirc2Row := BaseCirc2Row</l>
+<l>RefBaseCirc2Col := BaseCirc2Col</l>
+<l>RefPointCircRow := PointCircRow</l>
+<l>RefPointCircCol := PointCircCol</l>
+<l>RefDetRow := DetRow</l>
+<l>RefDetCol := DetCol</l>
+<l>RefDetPhi := DetPhi</l>
 <c></c>
-<l>if (MatchEnabled)</l>
-<l>    gen_rectangle2 (TemplateRect, TplRow, TplCol, TplPhi, TplLen1, TplLen2)</l>
-<l>    reduce_domain (ImageRef, TemplateRect, ImageTplReduced)</l>
+<c>* ==============================================================================</c>
+<c>* 2. 模板示教与局部锁定回匹配 (修复 NumLevels=0 报错 / 全图跳变 / 原点偏心问题)</c>
+<c>* ==============================================================================</c>
+<l>RefPosShiftPx := 0.0</l>
+<l>if (MatchEnabled and (not LoadedFromCache))</l>
+<c>    * 规范化金字塔层数：create_shape_model_xld 不支持 0，自动转为 'auto'</c>
+<l>    tuple_is_number (MatchNumLevels, IsLevelNum)</l>
+<l>    if (IsLevelNum)</l>
+<l>        if (MatchNumLevels &lt;= 0)</l>
+<l>            EffNumLevels := 'auto'</l>
+<l>        else</l>
+<l>            EffNumLevels := MatchNumLevels</l>
+<l>        endif</l>
+<l>    else</l>
+<l>        EffNumLevels := MatchNumLevels</l>
+<l>    endif</l>
 <c></c>
+<l>    gen_rectangle2 (TemplateRect, RefTplRow, RefTplCol, RefTplPhi, TplLen1, TplLen2)</l>
 <l>    if (UseOuterContourOnly)</l>
 <c>        * --- 模式A: 提取 Canny 外轮廓 XLD 创建形状模板 ---</c>
+<c>        * 适度向内收缩 ROI 边界，减少 ROI 切边带来的伪边缘</c>
+<l>        if (TemplateBorderErodePx &gt; 0.0 and min([TplLen1, TplLen2]) &gt; TemplateBorderErodePx + 4.0)</l>
+<l>            gen_rectangle2 (TemplateInnerRect, RefTplRow, RefTplCol, RefTplPhi, TplLen1 - TemplateBorderErodePx, TplLen2 - TemplateBorderErodePx)</l>
+<l>            reduce_domain (ImageRef, TemplateInnerRect, ImageTplReduced)</l>
+<l>        else</l>
+<l>            reduce_domain (ImageRef, TemplateRect, ImageTplReduced)</l>
+<l>        endif</l>
 <l>        LowTh := max([1.0, EdgeLowThreshold])</l>
 <l>        HighTh := max([LowTh + 1.0, EdgeHighThreshold])</l>
 <l>        edges_sub_pix (ImageTplReduced, Edges, 'canny', max([0.2, EdgeSigma]), LowTh, HighTh)</l>
@@ -238,815 +368,946 @@
 <l>        endif</l>
 <l>        copy_obj (SelectedEdges, TemplateFeatureXld, 1, -1)</l>
 <c></c>
-<l>        create_shape_model_xld (SelectedEdges, MatchNumLevels, MatchAngleStart, MatchAngleExtent, 'auto', 'auto', 'ignore_local_polarity', 20, ModelID)</l>
-<c></c>
-<c>        * 将 XLD 模板原点对齐到模板 ROI 中心 (对应 SetXldModelOriginToTemplateRoiCenter)</c>
+<c>        * 保留 XLD 模板原生轮廓外接框中心作为原点，不再强行偏移到 ROI 中心，</c>
+<c>        * 避免偏心杠杆放大角度误差或靠近图边时原点出界被丢弃</c>
+<l>        create_shape_model_xld (SelectedEdges, EffNumLevels, MatchAngleStart, MatchAngleExtent, 'auto', 'auto', XldMatchMetric, 20, ModelID)</l>
 <l>        smallest_rectangle1_xld (SelectedEdges, MinRows, MinCols, MaxRows, MaxCols)</l>
-<l>        DefaultOriginRow := (min(MinRows) + max(MaxRows)) * 0.5</l>
-<l>        DefaultOriginCol := (min(MinCols) + max(MaxCols)) * 0.5</l>
-<l>        set_shape_model_origin (ModelID, TplRow - DefaultOriginRow, TplCol - DefaultOriginCol)</l>
+<l>        ExpectedRefRow := (min(MinRows) + max(MaxRows)) * 0.5</l>
+<l>        ExpectedRefCol := (min(MinCols) + max(MaxCols)) * 0.5</l>
 <l>    else</l>
 <c>        * --- 模式B: 直接基于灰度图像创建形状模板 ---</c>
-<l>        create_shape_model (ImageTplReduced, MatchNumLevels, MatchAngleStart, MatchAngleExtent, 'auto', 'auto', 'use_polarity', 20, 10, ModelID)</l>
+<l>        reduce_domain (ImageRef, TemplateRect, ImageTplReduced)</l>
+<l>        create_shape_model (ImageTplReduced, EffNumLevels, MatchAngleStart, MatchAngleExtent, 'auto', 'auto', ImageMatchMetric, 'auto', 'auto', ModelID)</l>
+<l>        area_center (ImageTplReduced, TplArea, ExpectedRefRow, ExpectedRefCol)</l>
 <l>    endif</l>
 <c></c>
-<c>    * 示教图回匹配，记录基准位姿 (对应 ResolveReferenceMatchPose)</c>
-<l>    if (UseTemplateSearchRoi)</l>
-<l>        gen_rectangle2 (SearchRectRef, SearchRow, SearchCol, SearchPhi, SearchLen1, SearchLen2)</l>
-<l>        reduce_domain (ImageRef, SearchRectRef, ImageRefMatch)</l>
-<l>    else</l>
-<l>        copy_image (ImageRef, ImageRefMatch)</l>
-<l>    endif</l>
-<l>    find_shape_model (ImageRefMatch, ModelID, MatchAngleStart, MatchAngleExtent, MatchMinScore, 1, 0.3, 'least_squares', 0, 0.75, RefMatchRow, RefMatchCol, RefMatchAngle, RefMatchScore)</l>
+<c>    * 【关键防飞修复】示教图回匹配严格限定在 TemplateRect 附近局部窗口 + 窄角度 [-5°, +5°]，</c>
+<c>    * 彻底杜绝重复焊盘/阵列场景下 RefRow/RefCol 跳到其他相似特征导致全部 ROI 飞掉！</c>
+<l>    RefPad := max([25.0, min([TplLen1, TplLen2]) * 0.25])</l>
+<l>    gen_rectangle2 (RefLocalSearchRect, RefTplRow, RefTplCol, RefTplPhi, TplLen1 + RefPad, TplLen2 + RefPad)</l>
+<l>    reduce_domain (ImageRef, RefLocalSearchRect, ImageRefLocal)</l>
+<l>    RefAngStart := max([MatchAngleStart, rad(-5)])</l>
+<l>    RefAngEnd := min([MatchAngleStart + MatchAngleExtent, rad(5)])</l>
+<l>    RefAngExtent := max([rad(1), RefAngEnd - RefAngStart])</l>
+<l>    find_shape_model (ImageRefLocal, ModelID, RefAngStart, RefAngExtent, min([0.5, MatchMinScore]), 1, 0.3, MatchSubPixel, 0, 0.5, RefMatchRow, RefMatchCol, RefMatchAngle, RefMatchScore)</l>
 <l>    if (|RefMatchScore| &lt; 1)</l>
 <l>        clear_shape_model (ModelID)</l>
-<l>        throw ('模板模型无法在示教图中回匹配，请检查模板ROI、搜索区域和匹配参数。')</l>
+<l>        throw ('模板模型无法在示教图局部区域内回匹配，请检查模板ROI对比度与特征清晰度。')</l>
 <l>    endif</l>
 <l>    RefRow := RefMatchRow[0]</l>
 <l>    RefCol := RefMatchCol[0]</l>
 <l>    RefAngle := RefMatchAngle[0]</l>
-<l>endif</l>
 <c></c>
-<c>* ==============================================================================</c>
-<c>* 3. 读取检测图并执行模板匹配 (对应 Inspect / TestTemplateMatch)</c>
-<c>* ==============================================================================</c>
-<l>read_image (ImageCurRaw, CurImagePath)</l>
-<l>count_channels (ImageCurRaw, CurChannels)</l>
-<l>if (CurChannels &gt; 1)</l>
-<l>    rgb1_to_gray (ImageCurRaw, ImageCur)</l>
-<l>else</l>
-<l>    copy_image (ImageCurRaw, ImageCur)</l>
-<l>endif</l>
-<l>get_image_size (ImageCur, CurWidth, CurHeight)</l>
-<l>dev_set_part (0, 0, CurHeight - 1, CurWidth - 1)</l>
-<c></c>
-<l>HasMatchTransform := false</l>
-<l>TemplateMatchOk := true</l>
-<l>MatchScoreVal := 1.0</l>
-<l>hom_mat2d_identity (HomMat2D)</l>
-<l>TplRowCur := TplRow</l>
-<l>TplColCur := TplCol</l>
-<l>TplPhiCur := TplPhi</l>
-<l>gen_empty_obj (MatchedModelContours)</l>
-<c></c>
-<l>if (MatchEnabled)</l>
-<l>    if (UseTemplateSearchRoi)</l>
-<l>        gen_rectangle2 (SearchRectCur, SearchRow, SearchCol, SearchPhi, SearchLen1, SearchLen2)</l>
-<l>        reduce_domain (ImageCur, SearchRectCur, ImageCurMatch)</l>
-<l>    else</l>
-<l>        copy_image (ImageCur, ImageCurMatch)</l>
-<l>    endif</l>
-<c></c>
-<l>    find_shape_model (ImageCurMatch, ModelID, MatchAngleStart, MatchAngleExtent, MatchMinScore, 1, 0.3, 'least_squares', 0, 0.75, MatchRow, MatchCol, MatchAngle, MatchScore)</l>
-<l>    if (|MatchScore| &lt; 1)</l>
-<l>        TemplateMatchOk := false</l>
-<l>        dev_display (ImageCur)</l>
-<l>        dev_disp_text ('NG: 模板匹配失败！', 'window', 12, 12, 'red', [], [])</l>
+<c>    * 校验示教回匹配位姿与理论模板中心的一致性</c>
+<l>    RefPosShiftPx := sqrt((RefRow - ExpectedRefRow) * (RefRow - ExpectedRefRow) + (RefCol - ExpectedRefCol) * (RefCol - ExpectedRefCol))</l>
+<l>    if (RefPosShiftPx &gt; max([15.0, RefPad * 0.6]))</l>
 <l>        clear_shape_model (ModelID)</l>
-<l>        stop ()</l>
+<l>        throw ('示教回匹配基准位置异常偏移 (' + RefPosShiftPx$'.1f' + ' px)，请重新框选特征唯一的模板ROI。')</l>
 <l>    endif</l>
+<l>endif</l>
 <c></c>
-<l>    MatchScoreVal := MatchScore[0]</l>
-<l>    vector_angle_to_rigid (RefRow, RefCol, RefAngle, MatchRow[0], MatchCol[0], MatchAngle[0], HomMat2D)</l>
-<l>    HasMatchTransform := true</l>
-<c></c>
-<c>    * 变换模板 ROI 供显示</c>
-<l>    affine_trans_point_2d (HomMat2D, TplRow, TplCol, TplRowCur, TplColCur)</l>
-<l>    affine_trans_point_2d (HomMat2D, TplRow - sin(TplPhi), TplCol + cos(TplPhi), TplAxR, TplAxC)</l>
-<l>    TplPhiCur := atan2(-(TplAxR - TplRowCur), TplAxC - TplColCur)</l>
-<c></c>
-<c>    * 变换模板轮廓供显示</c>
-<l>    if (UseOuterContourOnly)</l>
-<l>        affine_trans_contour_xld (TemplateFeatureXld, MatchedModelContours, HomMat2D)</l>
-<l>    else</l>
-<l>        get_shape_model_contours (ModelContoursRaw, ModelID, 1)</l>
-<l>        vector_angle_to_rigid (0, 0, 0, MatchRow[0], MatchCol[0], MatchAngle[0], HomMat2DDisp)</l>
-<l>        affine_trans_contour_xld (ModelContoursRaw, MatchedModelContours, HomMat2DDisp)</l>
+<c>* 自动保存示教模板与 ROI 坐标，避免下次关闭 UseInteractiveDraw 时 ROI 飞回预设坐标</c>
+<l>if (SaveTeachToDisk and (not LoadedFromCache))</l>
+<l>    try</l>
+<l>        make_dir (TeachCacheDir)</l>
+<l>    catch (DirEx)</l>
+<l>    endtry</l>
+<l>    SaveRois := [RefTplRow, RefTplCol, RefTplPhi, TplLen1, TplLen2, SearchRow, SearchCol, SearchPhi, SearchLen1, SearchLen2, RefBaseRow, RefBaseCol, RefBasePhi, BaseLen1, BaseLen2, RefBase2Row, RefBase2Col, RefBase2Phi, Base2Len1, Base2Len2, RefBaseCirc1Row, RefBaseCirc1Col, BaseCirc1Rad, RefBaseCirc2Row, RefBaseCirc2Col, BaseCirc2Rad, RefPointCircRow, RefPointCircCol, PointCircRad, RefDetRow, RefDetCol, RefDetPhi, DetLen1, DetLen2, RefRow, RefCol, RefAngle, UseOuterContourOnly]</l>
+<l>    write_tuple (SaveRois, RoiCacheFile)</l>
+<l>    if (MatchEnabled and ModelID != -1)</l>
+<l>        write_shape_model (ModelID, ModelCacheFile)</l>
+<l>        if (UseOuterContourOnly)</l>
+<l>            write_object (TemplateFeatureXld, XldCacheFile)</l>
+<l>        endif</l>
 <l>    endif</l>
 <l>endif</l>
 <c></c>
 <c>* ==============================================================================</c>
-<c>* 4. 基准特征提取 (直线基准 / 双圆心连线基准 / 单圆点基准)</c>
+<c>* 3. 逐帧检测主循环 (支持单图/多图批量测试，每帧严格由不可变示教ROI一次性变换)</c>
 <c>* ==============================================================================</c>
-<l>BaseLineValid := false</l>
-<l>BaseLineR1 := 0.0</l>
-<l>BaseLineC1 := 0.0</l>
-<l>BaseLineR2 := 0.0</l>
-<l>BaseLineC2 := 0.0</l>
-<l>BaseLineAngleRad := 0.0</l>
-<l>PointBaseValid := false</l>
-<l>PointCircFitRow := 0.0</l>
-<l>PointCircFitCol := 0.0</l>
-<l>PointCircFitRad := 0.0</l>
-<l>gen_empty_obj (BaseVisualObjects)</l>
+<l>AllFramesOk := true</l>
+<l>FrameOkList := []</l>
+<l>FrameScoreList := []</l>
+<l>FrameDetRowList := []</l>
+<l>FrameDetColList := []</l>
+<l>FrameDetPhiList := []</l>
+<l>FrameShiftPxList := []</l>
+<l>FrameAngleDegList := []</l>
+<l>LastMatchScore := 0.0</l>
+<l>LastDetRowCur := RefDetRow</l>
+<l>LastDetColCur := RefDetCol</l>
+<l>LastDetPhiCur := RefDetPhi</l>
+<l>LastFinalOk := false</l>
+<l>LastFailReason := ''</l>
 <c></c>
-<l>if (ReferenceBaseKind == 'Line' and (UseReferenceLine or AngleRefMode == 'BaseLine'))</l>
-<c>    * --- 4A. 直线基准 (支持单ROI或双ROI合并，对应 FitLineInRotRoi + MergeLineFits) ---</c>
-<l>    BaseMeasRowAll := []</l>
-<l>    BaseMeasColAll := []</l>
-<l>    if (UseDualBaseRoi)</l>
-<l>        BaseRowsList := [BaseRow, Base2Row]</l>
-<l>        BaseColsList := [BaseCol, Base2Col]</l>
-<l>        BasePhisList := [BasePhi, Base2Phi]</l>
-<l>        BaseLen1List := [BaseLen1, Base2Len1]</l>
-<l>        BaseLen2List := [BaseLen2, Base2Len2]</l>
+<l>for ImgIdx := 0 to |CurImagePaths| - 1 by 1</l>
+<l>    CurPath := CurImagePaths[ImgIdx]</l>
+<l>    read_image (ImageCurRaw, CurPath)</l>
+<l>    count_channels (ImageCurRaw, CurChannels)</l>
+<l>    if (CurChannels &gt; 1)</l>
+<l>        rgb1_to_gray (ImageCurRaw, ImageCur)</l>
 <l>    else</l>
-<l>        BaseRowsList := [BaseRow]</l>
-<l>        BaseColsList := [BaseCol]</l>
-<l>        BasePhisList := [BasePhi]</l>
-<l>        BaseLen1List := [BaseLen1]</l>
-<l>        BaseLen2List := [BaseLen2]</l>
+<l>        copy_image (ImageCurRaw, ImageCur)</l>
 <l>    endif</l>
+<l>    get_image_size (ImageCur, CurWidth, CurHeight)</l>
+<l>    dev_set_part (0, 0, CurHeight - 1, CurWidth - 1)</l>
 <c></c>
-<l>    AllBasePartsOk := true</l>
-<l>    for bIdx := 0 to |BaseRowsList| - 1 by 1</l>
-<l>        bR := BaseRowsList[bIdx]</l>
-<l>        bC := BaseColsList[bIdx]</l>
-<l>        bPhi := BasePhisList[bIdx]</l>
-<l>        bL1 := BaseLen1List[bIdx]</l>
-<l>        bL2 := BaseLen2List[bIdx]</l>
-<l>        if (HasMatchTransform)</l>
-<l>            affine_trans_point_2d (HomMat2D, bR, bC, bRCur, bCCur)</l>
-<l>            affine_trans_point_2d (HomMat2D, bR - sin(bPhi), bC + cos(bPhi), bAxR, bAxC)</l>
-<l>            bPhiCur := atan2(-(bAxR - bRCur), bAxC - bCCur)</l>
+<l>    HasMatchTransform := false</l>
+<l>    TemplateMatchOk := true</l>
+<l>    FrameOk := true</l>
+<l>    FailReason := ''</l>
+<l>    MatchScoreVal := 1.0</l>
+<l>    MatchShiftPx := 0.0</l>
+<l>    MatchAngleDeltaDeg := 0.0</l>
+<l>    hom_mat2d_identity (HomMat2D)</l>
+<l>    TplRowCur := RefTplRow</l>
+<l>    TplColCur := RefTplCol</l>
+<l>    TplPhiCur := RefTplPhi</l>
+<l>    gen_empty_obj (MatchedModelContours)</l>
+<l>    gen_empty_obj (SearchRectCur)</l>
+<c></c>
+<c>    * --- 3A. 模板匹配 + 多候选优选 + 防飞拦截 ---</c>
+<l>    if (MatchEnabled)</l>
+<l>        if (UseTemplateSearchRoi)</l>
+<l>            gen_rectangle2 (SearchRectCur, SearchRow, SearchCol, SearchPhi, SearchLen1, SearchLen2)</l>
+<l>            reduce_domain (ImageCur, SearchRectCur, ImageCurMatch)</l>
 <l>        else</l>
-<l>            bRCur := bR</l>
-<l>            bCCur := bC</l>
-<l>            bPhiCur := bPhi</l>
+<l>            copy_image (ImageCur, ImageCurMatch)</l>
 <l>        endif</l>
 <c></c>
-<l>        gen_rectangle2 (BaseRectCur, bRCur, bCCur, bPhiCur, bL1, bL2)</l>
-<l>        concat_obj (BaseVisualObjects, BaseRectCur, BaseVisualObjects)</l>
-<l>        reduce_domain (ImageCur, BaseRectCur, ImageBaseReduced)</l>
+<l>        find_shape_model (ImageCurMatch, ModelID, MatchAngleStart, MatchAngleExtent, MatchMinScore, max([1, MatchMaxCandidates]), 0.3, MatchSubPixel, 0, MatchGreediness, MatchRow, MatchCol, MatchAngle, MatchScore)</l>
+<l>        if (|MatchScore| &lt; 1)</l>
+<l>            TemplateMatchOk := false</l>
+<l>            FrameOk := false</l>
+<l>            FailReason := '模板匹配失败(分数低于阈值或超出搜索区/角度范围)'</l>
+<l>        else</l>
+<c>            * 多候选消歧：当存在多个分数接近最高分的候选（如重复焊盘）时，选离基准位置最近的</c>
+<l>            BestCandIdx := 0</l>
+<l>            TopScore := MatchScore[0]</l>
+<l>            BestCandDist := 1e30</l>
+<l>            for cI := 0 to |MatchScore| - 1 by 1</l>
+<l>                if (MatchScore[cI] &gt;= TopScore - CandidateScoreMargin)</l>
+<l>                    candDist := sqrt((MatchRow[cI] - RefRow) * (MatchRow[cI] - RefRow) + (MatchCol[cI] - RefCol) * (MatchCol[cI] - RefCol))</l>
+<l>                    if (candDist &lt; BestCandDist)</l>
+<l>                        BestCandDist := candDist</l>
+<l>                        BestCandIdx := cI</l>
+<l>                    endif</l>
+<l>                endif</l>
+<l>            endfor</l>
+<c></c>
+<l>            CurMatchRow := MatchRow[BestCandIdx]</l>
+<l>            CurMatchCol := MatchCol[BestCandIdx]</l>
+<l>            CurMatchAngle := MatchAngle[BestCandIdx]</l>
+<l>            MatchScoreVal := MatchScore[BestCandIdx]</l>
+<c></c>
+<l>            MatchShiftPx := sqrt((CurMatchRow - RefRow) * (CurMatchRow - RefRow) + (CurMatchCol - RefCol) * (CurMatchCol - RefCol))</l>
+<l>            dMatchAng := CurMatchAngle - RefAngle</l>
+<l>            while (dMatchAng &gt; 3.141592653589793)</l>
+<l>                dMatchAng := dMatchAng - 2.0 * 3.141592653589793</l>
+<l>            endwhile</l>
+<l>            while (dMatchAng &lt; -3.141592653589793)</l>
+<l>                dMatchAng := dMatchAng + 2.0 * 3.141592653589793</l>
+<l>            endwhile</l>
+<l>            MatchAngleDeltaDeg := dMatchAng * 180.0 / 3.141592653589793</l>
+<c></c>
+<l>            if (MaxAllowedShiftPx &gt; 0.0 and MatchShiftPx &gt; MaxAllowedShiftPx)</l>
+<l>                TemplateMatchOk := false</l>
+<l>                FrameOk := false</l>
+<l>                FailReason := '防飞拦截: 匹配平移量超限 (' + MatchShiftPx$'.1f' + 'px &gt; ' + MaxAllowedShiftPx$'.1f' + 'px)'</l>
+<l>            elseif (MaxAllowedAngleDiffDeg &gt; 0.0 and abs(MatchAngleDeltaDeg) &gt; MaxAllowedAngleDiffDeg)</l>
+<l>                TemplateMatchOk := false</l>
+<l>                FrameOk := false</l>
+<l>                FailReason := '防飞拦截: 匹配角差超限 (' + MatchAngleDeltaDeg$'.2f' + 'deg)'</l>
+<l>            else</l>
+<l>                vector_angle_to_rigid (RefRow, RefCol, RefAngle, CurMatchRow, CurMatchCol, CurMatchAngle, HomMat2D)</l>
+<l>                HasMatchTransform := true</l>
+<c></c>
+<c>                * 变换模板 ROI 供显示</c>
+<l>                affine_trans_point_2d (HomMat2D, RefTplRow, RefTplCol, TplRowCur, TplColCur)</l>
+<l>                affine_trans_point_2d (HomMat2D, RefTplRow - sin(RefTplPhi), RefTplCol + cos(RefTplPhi), TplAxR, TplAxC)</l>
+<l>                TplPhiCur := atan2(-(TplAxR - TplRowCur), TplAxC - TplColCur)</l>
+<c></c>
+<c>                * 变换模板轮廓供显示</c>
+<l>                if (UseOuterContourOnly)</l>
+<l>                    count_obj (TemplateFeatureXld, NumTplXld)</l>
+<l>                    if (NumTplXld &gt; 0)</l>
+<l>                        affine_trans_contour_xld (TemplateFeatureXld, MatchedModelContours, HomMat2D)</l>
+<l>                    else</l>
+<l>                        get_shape_model_contours (ModelContoursRaw, ModelID, 1)</l>
+<l>                        vector_angle_to_rigid (0, 0, 0, CurMatchRow, CurMatchCol, CurMatchAngle, HomMat2DDisp)</l>
+<l>                        affine_trans_contour_xld (ModelContoursRaw, MatchedModelContours, HomMat2DDisp)</l>
+<l>                    endif</l>
+<l>                else</l>
+<l>                    get_shape_model_contours (ModelContoursRaw, ModelID, 1)</l>
+<l>                    vector_angle_to_rigid (0, 0, 0, CurMatchRow, CurMatchCol, CurMatchAngle, HomMat2DDisp)</l>
+<l>                    affine_trans_contour_xld (ModelContoursRaw, MatchedModelContours, HomMat2DDisp)</l>
+<l>                endif</l>
+<l>            endif</l>
+<l>        endif</l>
+<l>    endif</l>
+<c></c>
+<c>    * --- 3B. 计算检测 ROI 当前位姿并做防越界校验 ---</c>
+<l>    if (HasMatchTransform)</l>
+<l>        affine_trans_point_2d (HomMat2D, RefDetRow, RefDetCol, DetRowCur, DetColCur)</l>
+<l>        affine_trans_point_2d (HomMat2D, RefDetRow - sin(RefDetPhi), RefDetCol + cos(RefDetPhi), DetAxR, DetAxC)</l>
+<l>        DetPhiCur := atan2(-(DetAxR - DetRowCur), DetAxC - DetColCur)</l>
+<l>    else</l>
+<l>        DetRowCur := RefDetRow</l>
+<l>        DetColCur := RefDetCol</l>
+<l>        DetPhiCur := RefDetPhi</l>
+<l>    endif</l>
+<c></c>
+<l>    if (FrameOk and (DetRowCur &lt; 0.0 or DetRowCur &gt;= real(CurHeight) or DetColCur &lt; 0.0 or DetColCur &gt;= real(CurWidth)))</l>
+<l>        TemplateMatchOk := false</l>
+<l>        FrameOk := false</l>
+<l>        FailReason := '防飞拦截: 变换后检测ROI中心越出图像边界 (' + DetRowCur$'.1f' + ',' + DetColCur$'.1f' + ')'</l>
+<l>    endif</l>
+<c></c>
+<c>    * 初始化本帧测量/判定状态变量</c>
+<l>    BaseLineValid := false</l>
+<l>    BaseLineR1 := 0.0</l>
+<l>    BaseLineC1 := 0.0</l>
+<l>    BaseLineR2 := 0.0</l>
+<l>    BaseLineC2 := 0.0</l>
+<l>    BaseLineAngleRad := 0.0</l>
+<l>    PointBaseValid := false</l>
+<l>    PointCircFitRow := 0.0</l>
+<l>    PointCircFitCol := 0.0</l>
+<l>    PointCircFitRad := 0.0</l>
+<l>    gen_empty_obj (BaseVisualObjects)</l>
+<c></c>
+<l>    DetLineValid := false</l>
+<l>    DetLineR1 := 0.0</l>
+<l>    DetLineC1 := 0.0</l>
+<l>    DetLineR2 := 0.0</l>
+<l>    DetLineC2 := 0.0</l>
+<l>    DetFittedAngleRad := 0.0</l>
+<l>    gen_rectangle2 (DetRectCur, DetRowCur, DetColCur, DetPhiCur, DetLen1, DetLen2)</l>
+<c></c>
+<l>    LocalOk := false</l>
+<l>    OverallOk := true</l>
+<l>    HasOverall := false</l>
+<l>    IsOverEdge := false</l>
+<l>    IsCopperLeak := false</l>
+<l>    OverallDistPx := 0.0</l>
+<l>    OverallDistMm := 0.0</l>
+<l>    OverallDeltaPx := 0.0</l>
+<l>    OverallDeltaMm := 0.0</l>
+<l>    OverallMeasR := 0.0</l>
+<l>    OverallMeasC := 0.0</l>
+<l>    OverallFootR := 0.0</l>
+<l>    OverallFootC := 0.0</l>
+<l>    HasAngleDelta := false</l>
+<l>    AngleDeltaDeg := 0.0</l>
+<l>    BurrCount := 0</l>
+<l>    DentCount := 0</l>
+<l>    MaxConsecAbnormal := 0</l>
+<l>    ReqConsec := max([1, ConsecutiveAbnormalPointCount])</l>
+<l>    MaxBurrDisp := 0.0</l>
+<l>    MaxDentDisp := 0.0</l>
+<l>    UsePhysMode := UseExternalTolerance and (ExternalBurrTolerance &gt;= 0.0) and (PixelResolutionX &gt; 0.0) and (PixelResolutionY &gt; 0.0)</l>
+<l>    NormalRows := []</l>
+<l>    NormalCols := []</l>
+<l>    BurrRows := []</l>
+<l>    BurrCols := []</l>
+<l>    DentRows := []</l>
+<l>    DentCols := []</l>
+<c></c>
+<c>    * ==========================================================================</c>
+<c>    * 4. 基准特征提取 (仅当模板匹配通过时执行，避免穿透报错)</c>
+<c>    * ==========================================================================</c>
+<l>    if (FrameOk)</l>
+<l>        if (ReferenceBaseKind == 'Line' and (UseReferenceLine or AngleRefMode == 'BaseLine'))</l>
+<l>            BaseMeasRowAll := []</l>
+<l>            BaseMeasColAll := []</l>
+<l>            if (UseDualBaseRoi)</l>
+<l>                BaseRowsList := [RefBaseRow, RefBase2Row]</l>
+<l>                BaseColsList := [RefBaseCol, RefBase2Col]</l>
+<l>                BasePhisList := [RefBasePhi, RefBase2Phi]</l>
+<l>                BaseLen1List := [BaseLen1, Base2Len1]</l>
+<l>                BaseLen2List := [BaseLen2, Base2Len2]</l>
+<l>            else</l>
+<l>                BaseRowsList := [RefBaseRow]</l>
+<l>                BaseColsList := [RefBaseCol]</l>
+<l>                BasePhisList := [RefBasePhi]</l>
+<l>                BaseLen1List := [BaseLen1]</l>
+<l>                BaseLen2List := [BaseLen2]</l>
+<l>            endif</l>
+<c></c>
+<l>            AllBasePartsOk := true</l>
+<l>            for bIdx := 0 to |BaseRowsList| - 1 by 1</l>
+<l>                bR := BaseRowsList[bIdx]</l>
+<l>                bC := BaseColsList[bIdx]</l>
+<l>                bPhi := BasePhisList[bIdx]</l>
+<l>                bL1 := BaseLen1List[bIdx]</l>
+<l>                bL2 := BaseLen2List[bIdx]</l>
+<l>                if (HasMatchTransform)</l>
+<l>                    affine_trans_point_2d (HomMat2D, bR, bC, bRCur, bCCur)</l>
+<l>                    affine_trans_point_2d (HomMat2D, bR - sin(bPhi), bC + cos(bPhi), bAxR, bAxC)</l>
+<l>                    bPhiCur := atan2(-(bAxR - bRCur), bAxC - bCCur)</l>
+<l>                else</l>
+<l>                    bRCur := bR</l>
+<l>                    bCCur := bC</l>
+<l>                    bPhiCur := bPhi</l>
+<l>                endif</l>
+<c></c>
+<l>                gen_rectangle2 (BaseRectCur, bRCur, bCCur, bPhiCur, bL1, bL2)</l>
+<l>                concat_obj (BaseVisualObjects, BaseRectCur, BaseVisualObjects)</l>
+<l>                reduce_domain (ImageCur, BaseRectCur, ImageBaseReduced)</l>
+<c></c>
+<l>                if (AutoMatchCaliperLenToRoi)</l>
+<l>                    EffBaseMeasLen := max([1.0, bL2])</l>
+<l>                else</l>
+<l>                    EffBaseMeasLen := max([1.0, BaseMeasureLen])</l>
+<l>                endif</l>
+<c></c>
+<l>                create_metrology_model (MetrologyHandle)</l>
+<l>                set_metrology_model_image_size (MetrologyHandle, CurWidth, CurHeight)</l>
+<l>                mR1 := bRCur + sin(bPhiCur) * bL1</l>
+<l>                mC1 := bCCur - cos(bPhiCur) * bL1</l>
+<l>                mR2 := bRCur - sin(bPhiCur) * bL1</l>
+<l>                mC2 := bCCur + cos(bPhiCur) * bL1</l>
+<l>                add_metrology_object_line_measure (MetrologyHandle, mR1, mC1, mR2, mC2, EffBaseMeasLen, max([1.0, BaseMeasureWidth]), max([0.4, BaseSigma]), max([1.0, BaseThreshold]), [], [], LineIdx)</l>
+<l>                set_metrology_object_param (MetrologyHandle, LineIdx, 'num_measures', max([1, BaseNumMeasures]))</l>
+<l>                set_metrology_object_param (MetrologyHandle, LineIdx, 'measure_interpolation', BaseInterp)</l>
+<l>                set_metrology_object_param (MetrologyHandle, LineIdx, 'measure_select', BaseSelect)</l>
+<l>                set_metrology_object_param (MetrologyHandle, LineIdx, 'measure_transition', BaseTransition)</l>
+<l>                apply_metrology_model (ImageBaseReduced, MetrologyHandle)</l>
+<l>                get_metrology_object_measures (BaseMeasureContours, MetrologyHandle, LineIdx, 'all', PartRows, PartCols)</l>
+<l>                clear_metrology_model (MetrologyHandle)</l>
+<c></c>
+<l>                if (|PartRows| &lt; 2)</l>
+<l>                    AllBasePartsOk := false</l>
+<l>                else</l>
+<l>                    BaseMeasRowAll := [BaseMeasRowAll, PartRows]</l>
+<l>                    BaseMeasColAll := [BaseMeasColAll, PartCols]</l>
+<l>                endif</l>
+<l>            endfor</l>
+<c></c>
+<l>            if (AllBasePartsOk and |BaseMeasRowAll| &gt;= 2)</l>
+<l>                gen_contour_polygon_xld (BaseEdgeContour, BaseMeasRowAll, BaseMeasColAll)</l>
+<l>                fit_line_contour_xld (BaseEdgeContour, 'tukey', -1, 0, 5, 2, FitR1, FitC1, FitR2, FitC2, FitNr, FitNc, FitDist)</l>
+<l>                if (|FitR1| &gt; 0)</l>
+<l>                    BaseLineR1 := FitR1[0]</l>
+<l>                    BaseLineC1 := FitC1[0]</l>
+<l>                    BaseLineR2 := FitR2[0]</l>
+<l>                    BaseLineC2 := FitC2[0]</l>
+<l>                    BaseLineAngleRad := atan2(BaseLineR2 - BaseLineR1, BaseLineC2 - BaseLineC1)</l>
+<l>                    BaseLineValid := true</l>
+<l>                endif</l>
+<l>            endif</l>
+<c></c>
+<l>        elseif (ReferenceBaseKind == 'CirclePair' or ReferenceBaseKind == 'CirclePoint')</l>
+<l>            if (ReferenceBaseKind == 'CirclePair')</l>
+<l>                CircRowsList := [RefBaseCirc1Row, RefBaseCirc2Row]</l>
+<l>                CircColsList := [RefBaseCirc1Col, RefBaseCirc2Col]</l>
+<l>                CircRadsList := [BaseCirc1Rad, BaseCirc2Rad]</l>
+<l>            else</l>
+<l>                CircRowsList := [RefPointCircRow]</l>
+<l>                CircColsList := [RefPointCircCol]</l>
+<l>                CircRadsList := [PointCircRad]</l>
+<l>            endif</l>
+<c></c>
+<l>            FitCircRows := []</l>
+<l>            FitCircCols := []</l>
+<l>            FitCircRads := []</l>
+<l>            AllCircOk := true</l>
+<l>            NumRays := max([8, CircNumMeasures])</l>
+<c></c>
+<l>            for cIdx := 0 to |CircRowsList| - 1 by 1</l>
+<l>                cR := CircRowsList[cIdx]</l>
+<l>                cC := CircColsList[cIdx]</l>
+<l>                cRad := CircRadsList[cIdx]</l>
+<l>                if (HasMatchTransform)</l>
+<l>                    affine_trans_point_2d (HomMat2D, cR, cC, cRCur, cCCur)</l>
+<l>                else</l>
+<l>                    cRCur := cR</l>
+<l>                    cCCur := cC</l>
+<l>                endif</l>
+<c></c>
+<l>                RMax := max([1.0, cRad + max([0.0, CircSearchOutward])])</l>
+<l>                RMin := max([0.0, cRad - max([1.0, CircMeasureLen])])</l>
+<l>                Span := max([1.0, RMax - RMin])</l>
+<l>                RMid := RMax - Span * 0.5</l>
+<c></c>
+<l>                CircMeasR := []</l>
+<l>                CircMeasC := []</l>
+<l>                for k := 0 to NumRays - 1 by 1</l>
+<l>                    phiRay := 2.0 * 3.141592653589793 * real(k) / real(NumRays)</l>
+<l>                    mRow := cRCur - sin(phiRay) * RMid</l>
+<l>                    mCol := cCCur + cos(phiRay) * RMid</l>
+<l>                    MeasureHandle := -1</l>
+<l>                    try</l>
+<l>                        gen_measure_rectangle2 (mRow, mCol, phiRay, Span * 0.5, max([0.5, CircMeasureWidth]), CurWidth, CurHeight, CircInterp, MeasureHandle)</l>
+<l>                        measure_pos (ImageCur, MeasureHandle, max([0.4, CircSigma]), max([1.0, CircThreshold]), CircTransition, 'all', RowEdge, ColEdge, Amplitude, Distance)</l>
+<l>                        close_measure (MeasureHandle)</l>
+<l>                        MeasureHandle := -1</l>
+<c></c>
+<l>                        if (|RowEdge| &gt; 0)</l>
+<l>                            dR := RowEdge - cRCur</l>
+<l>                            dC := ColEdge - cCCur</l>
+<l>                            radii := sqrt(dR * dR + dC * dC)</l>
+<l>                            BestIdx := -1</l>
+<l>                            BestR := -1e30</l>
+<l>                            for e := 0 to |radii| - 1 by 1</l>
+<l>                                if (radii[e] &gt;= RMin - 2.0 and radii[e] &lt;= RMax + 2.0 and radii[e] &gt; BestR)</l>
+<l>                                    BestR := radii[e]</l>
+<l>                                    BestIdx := e</l>
+<l>                                endif</l>
+<l>                            endfor</l>
+<l>                            if (BestIdx &lt; 0)</l>
+<l>                                tuple_sort_index (radii, RadiiIdx)</l>
+<l>                                BestIdx := RadiiIdx[|RadiiIdx| - 1]</l>
+<l>                            endif</l>
+<l>                            CircMeasR := [CircMeasR, RowEdge[BestIdx]]</l>
+<l>                            CircMeasC := [CircMeasC, ColEdge[BestIdx]]</l>
+<l>                        endif</l>
+<l>                    catch (Exception)</l>
+<l>                        if (MeasureHandle != -1)</l>
+<l>                            close_measure (MeasureHandle)</l>
+<l>                        endif</l>
+<l>                    endtry</l>
+<l>                endfor</l>
+<c></c>
+<l>                if (|CircMeasR| &lt; 3)</l>
+<l>                    AllCircOk := false</l>
+<l>                else</l>
+<l>                    gen_contour_polygon_xld (CircContour, CircMeasR, CircMeasC)</l>
+<l>                    fit_circle_contour_xld (CircContour, 'algebraic', -1, 0, 0, 3, 2, FitCR, FitCC, FitCRad, StartPhi, EndPhi, PointOrder)</l>
+<l>                    if (|FitCR| &gt; 0 and FitCRad[0] &gt; 0.0)</l>
+<l>                        FitCircRows := [FitCircRows, FitCR[0]]</l>
+<l>                        FitCircCols := [FitCircCols, FitCC[0]]</l>
+<l>                        FitCircRads := [FitCircRads, FitCRad[0]]</l>
+<l>                        gen_circle_contour_xld (FitCircXld, FitCR[0], FitCC[0], FitCRad[0], 0, 6.28318, 'positive', 1)</l>
+<l>                        concat_obj (BaseVisualObjects, FitCircXld, BaseVisualObjects)</l>
+<l>                    else</l>
+<l>                        AllCircOk := false</l>
+<l>                    endif</l>
+<l>                endif</l>
+<l>            endfor</l>
+<c></c>
+<l>            if (AllCircOk and ReferenceBaseKind == 'CirclePair' and |FitCircRows| == 2)</l>
+<l>                DistCC := sqrt((FitCircRows[1] - FitCircRows[0]) * (FitCircRows[1] - FitCircRows[0]) + (FitCircCols[1] - FitCircCols[0]) * (FitCircCols[1] - FitCircCols[0]))</l>
+<l>                if (DistCC &gt;= 1e-9)</l>
+<l>                    BaseLineR1 := FitCircRows[0]</l>
+<l>                    BaseLineC1 := FitCircCols[0]</l>
+<l>                    BaseLineR2 := FitCircRows[1]</l>
+<l>                    BaseLineC2 := FitCircCols[1]</l>
+<l>                    BaseLineAngleRad := atan2(BaseLineR2 - BaseLineR1, BaseLineC2 - BaseLineC1)</l>
+<l>                    BaseLineValid := true</l>
+<l>                endif</l>
+<l>            elseif (AllCircOk and ReferenceBaseKind == 'CirclePoint' and |FitCircRows| == 1)</l>
+<l>                PointCircFitRow := FitCircRows[0]</l>
+<l>                PointCircFitCol := FitCircCols[0]</l>
+<l>                PointCircFitRad := FitCircRads[0]</l>
+<l>                PointBaseValid := true</l>
+<l>            endif</l>
+<l>        endif</l>
+<c></c>
+<c>        * ======================================================================</c>
+<c>        * 5. 检测 ROI 卡尺找边 + 正常点比例鲁棒直线拟合</c>
+<c>        * ======================================================================</c>
+<l>        reduce_domain (ImageCur, DetRectCur, ImageDetReduced)</l>
+<l>        if (AutoMatchCaliperLenToRoi)</l>
+<l>            EffDetMeasLen := max([1.0, DetLen2])</l>
+<l>        else</l>
+<l>            EffDetMeasLen := max([1.0, DetMeasureLen])</l>
+<l>        endif</l>
 <c></c>
 <l>        create_metrology_model (MetrologyHandle)</l>
 <l>        set_metrology_model_image_size (MetrologyHandle, CurWidth, CurHeight)</l>
-<c>        * 沿 Rectangle2 主轴方向生成 Metrology 线段端点</c>
-<l>        mR1 := bRCur + sin(bPhiCur) * bL1</l>
-<l>        mC1 := bCCur - cos(bPhiCur) * bL1</l>
-<l>        mR2 := bRCur - sin(bPhiCur) * bL1</l>
-<l>        mC2 := bCCur + cos(bPhiCur) * bL1</l>
-<l>        add_metrology_object_line_measure (MetrologyHandle, mR1, mC1, mR2, mC2, max([1.0, BaseMeasureLen]), max([1.0, BaseMeasureWidth]), max([0.4, BaseSigma]), max([1.0, BaseThreshold]), [], [], LineIdx)</l>
-<l>        set_metrology_object_param (MetrologyHandle, LineIdx, 'num_measures', max([1, BaseNumMeasures]))</l>
-<l>        set_metrology_object_param (MetrologyHandle, LineIdx, 'measure_interpolation', BaseInterp)</l>
-<l>        set_metrology_object_param (MetrologyHandle, LineIdx, 'measure_select', BaseSelect)</l>
-<l>        set_metrology_object_param (MetrologyHandle, LineIdx, 'measure_transition', BaseTransition)</l>
-<l>        apply_metrology_model (ImageBaseReduced, MetrologyHandle)</l>
-<l>        get_metrology_object_measures (BaseMeasureContours, MetrologyHandle, LineIdx, 'all', PartRows, PartCols)</l>
+<l>        dR1 := DetRowCur + sin(DetPhiCur) * DetLen1</l>
+<l>        dC1 := DetColCur - cos(DetPhiCur) * DetLen1</l>
+<l>        dR2 := DetRowCur - sin(DetPhiCur) * DetLen1</l>
+<l>        dC2 := DetColCur + cos(DetPhiCur) * DetLen1</l>
+<l>        add_metrology_object_line_measure (MetrologyHandle, dR1, dC1, dR2, dC2, EffDetMeasLen, max([1.0, DetMeasureWidth]), max([0.4, DetSigma]), max([1.0, DetThreshold]), [], [], DetIdx)</l>
+<l>        set_metrology_object_param (MetrologyHandle, DetIdx, 'num_measures', max([1, DetNumMeasures]))</l>
+<l>        set_metrology_object_param (MetrologyHandle, DetIdx, 'measure_interpolation', DetInterp)</l>
+<l>        set_metrology_object_param (MetrologyHandle, DetIdx, 'measure_select', DetSelect)</l>
+<l>        set_metrology_object_param (MetrologyHandle, DetIdx, 'measure_transition', DetTransition)</l>
+<l>        apply_metrology_model (ImageDetReduced, MetrologyHandle)</l>
+<l>        get_metrology_object_measures (DetMeasureContours, MetrologyHandle, DetIdx, 'all', DetMeasRow, DetMeasCol)</l>
 <l>        clear_metrology_model (MetrologyHandle)</l>
 <c></c>
-<l>        if (|PartRows| &lt; 2)</l>
-<l>            AllBasePartsOk := false</l>
+<l>        if (|DetMeasRow| &lt; 2)</l>
+<l>            FrameOk := false</l>
+<l>            FailReason := '检测ROI卡尺测量点不足(' + |DetMeasRow| + '点)，请检查极性/阈值/ROI位置'</l>
 <l>        else</l>
-<l>            BaseMeasRowAll := [BaseMeasRowAll, PartRows]</l>
-<l>            BaseMeasColAll := [BaseMeasColAll, PartCols]</l>
-<l>        endif</l>
-<l>    endfor</l>
+<c>            * --- 正常点比例截尾最小二乘拟合 (对应 TryFitLineByNormalRatio) ---</c>
+<l>            NDet := |DetMeasRow|</l>
+<l>            NormRatio := max([0.10, min([1.0, DetLineFitNormalRatio])])</l>
+<l>            KeepCount := int(max([2, min([NDet, int(round(real(NDet) * NormRatio))])]))</l>
 <c></c>
-<l>    if (AllBasePartsOk and |BaseMeasRowAll| &gt;= 2)</l>
-<l>        gen_contour_polygon_xld (BaseEdgeContour, BaseMeasRowAll, BaseMeasColAll)</l>
-<l>        fit_line_contour_xld (BaseEdgeContour, 'tukey', -1, 0, 5, 2, FitR1, FitC1, FitR2, FitC2, FitNr, FitNc, FitDist)</l>
-<l>        if (|FitR1| &gt; 0)</l>
-<l>            BaseLineR1 := FitR1[0]</l>
-<l>            BaseLineC1 := FitC1[0]</l>
-<l>            BaseLineR2 := FitR2[0]</l>
-<l>            BaseLineC2 := FitC2[0]</l>
-<l>            BaseLineAngleRad := atan2(BaseLineR2 - BaseLineR1, BaseLineC2 - BaseLineC1)</l>
-<l>            BaseLineValid := true</l>
-<l>        endif</l>
-<l>    endif</l>
+<l>            SampleCount := int(min([64, NDet]))</l>
+<l>            SampleIdx := []</l>
+<l>            for i := 0 to SampleCount - 1 by 1</l>
+<l>                if (SampleCount == 1)</l>
+<l>                    idx := 0</l>
+<l>                else</l>
+<l>                    idx := int(round(real(i) * real(NDet - 1) / real(SampleCount - 1)))</l>
+<l>                endif</l>
+<l>                if (|SampleIdx| == 0)</l>
+<l>                    SampleIdx := [idx]</l>
+<l>                elseif (SampleIdx[|SampleIdx| - 1] != idx)</l>
+<l>                    SampleIdx := [SampleIdx, idx]</l>
+<l>                endif</l>
+<l>            endfor</l>
 <c></c>
-<l>elseif (ReferenceBaseKind == 'CirclePair' or ReferenceBaseKind == 'CirclePoint')</l>
-<c>    * --- 4B / 4C. 圆基准或圆点基准 (360度径向卡尺 + 取最外侧边缘 + 代数圆拟合) ---</c>
-<l>    if (ReferenceBaseKind == 'CirclePair')</l>
-<l>        CircRowsList := [BaseCirc1Row, BaseCirc2Row]</l>
-<l>        CircColsList := [BaseCirc1Col, BaseCirc2Col]</l>
-<l>        CircRadsList := [BaseCirc1Rad, BaseCirc2Rad]</l>
-<l>    else</l>
-<l>        CircRowsList := [PointCircRow]</l>
-<l>        CircColsList := [PointCircCol]</l>
-<l>        CircRadsList := [PointCircRad]</l>
-<l>    endif</l>
+<l>            FallbackDirRow := -sin(DetPhiCur)</l>
+<l>            FallbackDirCol := cos(DetPhiCur)</l>
+<l>            BestTrimRes := 1e30</l>
+<l>            BestDist2 := -1.0</l>
+<l>            FitRowC := mean(DetMeasRow)</l>
+<l>            FitColC := mean(DetMeasCol)</l>
+<l>            FitDirRow := FallbackDirRow</l>
+<l>            FitDirCol := FallbackDirCol</l>
 <c></c>
-<l>    FitCircRows := []</l>
-<l>    FitCircCols := []</l>
-<l>    FitCircRads := []</l>
-<l>    AllCircOk := true</l>
-<l>    NumRays := max([8, CircNumMeasures])</l>
-<c></c>
-<l>    for cIdx := 0 to |CircRowsList| - 1 by 1</l>
-<l>        cR := CircRowsList[cIdx]</l>
-<l>        cC := CircColsList[cIdx]</l>
-<l>        cRad := CircRadsList[cIdx]</l>
-<l>        if (HasMatchTransform)</l>
-<l>            affine_trans_point_2d (HomMat2D, cR, cC, cRCur, cCCur)</l>
-<l>        else</l>
-<l>            cRCur := cR</l>
-<l>            cCCur := cC</l>
-<l>        endif</l>
-<c></c>
-<l>        RMax := max([1.0, cRad + max([0.0, CircSearchOutward])])</l>
-<l>        RMin := max([0.0, cRad - max([1.0, CircMeasureLen])])</l>
-<l>        Span := max([1.0, RMax - RMin])</l>
-<l>        RMid := RMax - Span * 0.5</l>
-<c></c>
-<l>        CircMeasR := []</l>
-<l>        CircMeasC := []</l>
-<l>        for k := 0 to NumRays - 1 by 1</l>
-<l>            phiRay := 2.0 * 3.141592653589793 * real(k) / real(NumRays)</l>
-<l>            mRow := cRCur - sin(phiRay) * RMid</l>
-<l>            mCol := cCCur + cos(phiRay) * RMid</l>
-<l>            MeasureHandle := -1</l>
-<l>            try</l>
-<l>                gen_measure_rectangle2 (mRow, mCol, phiRay, Span * 0.5, max([0.5, CircMeasureWidth]), CurWidth, CurHeight, CircInterp, MeasureHandle)</l>
-<l>                measure_pos (ImageCur, MeasureHandle, max([0.4, CircSigma]), max([1.0, CircThreshold]), CircTransition, 'all', RowEdge, ColEdge, Amplitude, Distance)</l>
-<l>                close_measure (MeasureHandle)</l>
-<l>                MeasureHandle := -1</l>
-<c></c>
-<l>                if (|RowEdge| &gt; 0)</l>
-<c>                    * 选取搜索带内最外侧边缘点 (对应 TryPickOutermostCircleEdge)</c>
-<l>                    dR := RowEdge - cRCur</l>
-<l>                    dC := ColEdge - cCCur</l>
-<l>                    radii := sqrt(dR * dR + dC * dC)</l>
-<l>                    BestIdx := -1</l>
-<l>                    BestR := -1e30</l>
-<l>                    for e := 0 to |radii| - 1 by 1</l>
-<l>                        if (radii[e] &gt;= RMin - 2.0 and radii[e] &lt;= RMax + 2.0 and radii[e] &gt; BestR)</l>
-<l>                            BestR := radii[e]</l>
-<l>                            BestIdx := e</l>
-<l>                        endif</l>
-<l>                    endfor</l>
-<l>                    if (BestIdx &lt; 0)</l>
-<l>                        tuple_sort_index (radii, RadiiIdx)</l>
-<l>                        BestIdx := RadiiIdx[|RadiiIdx| - 1]</l>
+<l>            for j := 0 to |SampleIdx| - 1 by 1</l>
+<l>                p1Idx := SampleIdx[j]</l>
+<l>                r1 := DetMeasRow[p1Idx]</l>
+<l>                c1 := DetMeasCol[p1Idx]</l>
+<l>                for k := j + 1 to |SampleIdx| - 1 by 1</l>
+<l>                    p2Idx := SampleIdx[k]</l>
+<l>                    dc := DetMeasCol[p2Idx] - c1</l>
+<l>                    dr := DetMeasRow[p2Idx] - r1</l>
+<l>                    dist2 := dc * dc + dr * dr</l>
+<l>                    if (dist2 &lt;= 1e-12)</l>
+<l>                        continue</l>
 <l>                    endif</l>
-<l>                    CircMeasR := [CircMeasR, RowEdge[BestIdx]]</l>
-<l>                    CircMeasC := [CircMeasC, ColEdge[BestIdx]]</l>
-<l>                endif</l>
-<l>            catch (Exception)</l>
-<l>                if (MeasureHandle != -1)</l>
-<l>                    close_measure (MeasureHandle)</l>
-<l>                endif</l>
-<l>            endtry</l>
-<l>        endfor</l>
+<l>                    dlen := sqrt(dist2)</l>
+<l>                    dirR := dr / dlen</l>
+<l>                    dirC := dc / dlen</l>
+<l>                    perp := (DetMeasCol - c1) * dirR - (DetMeasRow - r1) * dirC</l>
+<l>                    res2 := perp * perp</l>
+<l>                    tuple_sort (res2, res2Sorted)</l>
+<l>                    trimRes := sum(res2Sorted[0:KeepCount - 1]) / real(KeepCount)</l>
+<l>                    if (BestTrimRes &gt;= 1e29)</l>
+<l>                        eps := 0.0</l>
+<l>                    else</l>
+<l>                        eps := max([1.0, abs(BestTrimRes)]) * 1e-12</l>
+<l>                    endif</l>
+<l>                    if (trimRes &lt; BestTrimRes - eps or (abs(trimRes - BestTrimRes) &lt;= eps and dist2 &gt; BestDist2))</l>
+<l>                        BestTrimRes := trimRes</l>
+<l>                        BestDist2 := dist2</l>
+<l>                        FitRowC := (r1 + DetMeasRow[p2Idx]) * 0.5</l>
+<l>                        FitColC := (c1 + DetMeasCol[p2Idx]) * 0.5</l>
+<l>                        FitDirRow := dirR</l>
+<l>                        FitDirCol := dirC</l>
+<l>                    endif</l>
+<l>                endfor</l>
+<l>            endfor</l>
 <c></c>
-<l>        if (|CircMeasR| &lt; 3)</l>
-<l>            AllCircOk := false</l>
-<l>        else</l>
-<l>            gen_contour_polygon_xld (CircContour, CircMeasR, CircMeasC)</l>
-<l>            fit_circle_contour_xld (CircContour, 'algebraic', -1, 0, 0, 3, 2, FitCR, FitCC, FitCRad, StartPhi, EndPhi, PointOrder)</l>
-<l>            if (|FitCR| &gt; 0 and FitCRad[0] &gt; 0.0)</l>
-<l>                FitCircRows := [FitCircRows, FitCR[0]]</l>
-<l>                FitCircCols := [FitCircCols, FitCC[0]]</l>
-<l>                FitCircRads := [FitCircRads, FitCRad[0]]</l>
-<l>                gen_circle_contour_xld (FitCircXld, FitCR[0], FitCC[0], FitCRad[0], 0, 6.28318, 'positive', 1)</l>
-<l>                concat_obj (BaseVisualObjects, FitCircXld, BaseVisualObjects)</l>
+<c>            * 4 轮截尾 TLS 正交回归精修</c>
+<l>            for iter := 0 to 3 by 1</l>
+<l>                perp := (DetMeasCol - FitColC) * FitDirRow - (DetMeasRow - FitRowC) * FitDirCol</l>
+<l>                res2 := perp * perp</l>
+<l>                tuple_sort_index (res2, SortIndices)</l>
+<l>                InlierIdx := SortIndices[0:KeepCount - 1]</l>
+<l>                InRows := DetMeasRow[InlierIdx]</l>
+<l>                InCols := DetMeasCol[InlierIdx]</l>
+<l>                rc := mean(InRows)</l>
+<l>                cc := mean(InCols)</l>
+<l>                dx := InCols - cc</l>
+<l>                dy := InRows - rc</l>
+<l>                sxx := sum(dx * dx)</l>
+<l>                sxy := sum(dx * dy)</l>
+<l>                syy := sum(dy * dy)</l>
+<l>                if (sxx + syy &lt;= 1e-12)</l>
+<l>                    break</l>
+<l>                endif</l>
+<l>                theta := 0.5 * atan2(2.0 * sxy, sxx - syy)</l>
+<l>                dirC := cos(theta)</l>
+<l>                dirR := sin(theta)</l>
+<l>                if (dirR * FallbackDirRow + dirC * FallbackDirCol &lt; 0.0)</l>
+<l>                    dirR := -dirR</l>
+<l>                    dirC := -dirC</l>
+<l>                endif</l>
+<l>                FitRowC := rc</l>
+<l>                FitColC := cc</l>
+<l>                FitDirRow := dirR</l>
+<l>                FitDirCol := dirC</l>
+<l>            endfor</l>
+<c></c>
+<l>            DetLineR1 := FitRowC - FitDirRow * DetLen1</l>
+<l>            DetLineC1 := FitColC - FitDirCol * DetLen1</l>
+<l>            DetLineR2 := FitRowC + FitDirRow * DetLen1</l>
+<l>            DetLineC2 := FitColC + FitDirCol * DetLen1</l>
+<l>            DetFittedAngleRad := atan2(FitDirRow, FitDirCol)</l>
+<l>            DetLineValid := true</l>
+<l>        endif</l>
+<c></c>
+<c>        * ======================================================================</c>
+<c>        * 6. 局部毛刺/凹陷判定 &amp; 整体超边/漏铜判定 &amp; 角差计算</c>
+<c>        * ======================================================================</c>
+<l>        if (FrameOk and DetLineValid)</l>
+<l>            UseRefJudgeLine := UseReferenceLine and (ReferenceBaseKind != 'CirclePoint')</l>
+<l>            if (UseRefJudgeLine and (not BaseLineValid))</l>
+<l>                FrameOk := false</l>
+<l>                FailReason := '关联基准线拟合失败，无法进行基准线判定'</l>
+<l>            elseif (ReferenceBaseKind == 'CirclePoint' and (not PointBaseValid))</l>
+<l>                FrameOk := false</l>
+<l>                FailReason := '关联圆点基准拟合失败'</l>
 <l>            else</l>
-<l>                AllCircOk := false</l>
+<l>                if (UseRefJudgeLine)</l>
+<l>                    JudgeR1 := BaseLineR1</l>
+<l>                    JudgeC1 := BaseLineC1</l>
+<l>                    JudgeR2 := BaseLineR2</l>
+<l>                    JudgeC2 := BaseLineC2</l>
+<l>                else</l>
+<l>                    JudgeR1 := DetLineR1</l>
+<l>                    JudgeC1 := DetLineC1</l>
+<l>                    JudgeR2 := DetLineR2</l>
+<l>                    JudgeC2 := DetLineC2</l>
+<l>                endif</l>
+<c></c>
+<l>                Jdx := JudgeC2 - JudgeC1</l>
+<l>                Jdy := JudgeR2 - JudgeR1</l>
+<l>                Jlen := sqrt(Jdx * Jdx + Jdy * Jdy)</l>
+<l>                if (Jlen &lt; 1e-9)</l>
+<l>                    Jlen := 1.0</l>
+<l>                endif</l>
+<l>                JNRow := Jdx / Jlen</l>
+<l>                JNCol := -Jdy / Jlen</l>
+<c></c>
+<l>                ArrowCol := sin(DetPhiCur)</l>
+<l>                ArrowRow := cos(DetPhiCur)</l>
+<l>                if (ArrowCol * JNCol + ArrowRow * JNRow &gt;= 0.0)</l>
+<l>                    DirScale := 1.0</l>
+<l>                else</l>
+<l>                    DirScale := -1.0</l>
+<l>                endif</l>
+<c></c>
+<l>                ResX := PixelResolutionX</l>
+<l>                ResY := PixelResolutionY</l>
+<l>                if (ResX &lt;= 0.0 and ResY &gt; 0.0)</l>
+<l>                    ResX := ResY</l>
+<l>                endif</l>
+<l>                if (ResY &lt;= 0.0 and ResX &gt; 0.0)</l>
+<l>                    ResY := ResX</l>
+<l>                endif</l>
+<l>                if (ResX &lt;= 0.0)</l>
+<l>                    ResX := 1.0</l>
+<l>                endif</l>
+<l>                if (ResY &lt;= 0.0)</l>
+<l>                    ResY := 1.0</l>
+<l>                endif</l>
+<l>                PhysPerPx := sqrt((JNCol * ResX) * (JNCol * ResX) + (JNRow * ResY) * (JNRow * ResY))</l>
+<l>                if (PhysPerPx &lt;= 0.0)</l>
+<l>                    PhysPerPx := (ResX + ResY) * 0.5</l>
+<l>                endif</l>
+<c></c>
+<l>                if (UseRefJudgeLine and abs(NominalDistancePx) &gt;= 1e-9)</l>
+<l>                    CenterSide := ((DetRowCur - JudgeR1) * JNRow + (DetColCur - JudgeC1) * JNCol) * DirScale</l>
+<l>                    if (abs(CenterSide) &lt; 1e-6)</l>
+<l>                        CenterSide := ((FitRowC - JudgeR1) * JNRow + (FitColC - JudgeC1) * JNCol) * DirScale</l>
+<l>                    endif</l>
+<l>                    if (abs(CenterSide) &lt; 1e-6 or CenterSide &gt;= 0.0)</l>
+<l>                        SignedNominalPx := abs(NominalDistancePx)</l>
+<l>                    else</l>
+<l>                        SignedNominalPx := -abs(NominalDistancePx)</l>
+<l>                    endif</l>
+<l>                else</l>
+<l>                    SignedNominalPx := 0.0</l>
+<l>                endif</l>
+<c></c>
+<c>                * --- 6A. 逐点判定毛刺 / 凹陷 ---</c>
+<l>                CheckBurr := (DetectMode == 'Both') or (DetectMode == 'BurrOnly')</l>
+<l>                CheckDent := (DetectMode == 'Both') or (DetectMode == 'DentOnly')</l>
+<l>                ConsecAbnormal := 0</l>
+<l>                QualifiedAbnormal := false</l>
+<l>                CurRunBurr := false</l>
+<l>                CurRunDent := false</l>
+<c></c>
+<l>                for i := 0 to NDet - 1 by 1</l>
+<l>                    rawDist := (DetMeasRow[i] - JudgeR1) * JNRow + (DetMeasCol[i] - JudgeC1) * JNCol</l>
+<l>                    signedDistPx := rawDist * DirScale</l>
+<l>                    deltaPx := signedDistPx - SignedNominalPx</l>
+<l>                    deltaVal := deltaPx * PhysPerPx</l>
+<c></c>
+<l>                    if (UsePhysMode)</l>
+<l>                        isBurr := CheckBurr and (deltaVal &lt; -ExternalBurrTolerance)</l>
+<l>                        isDent := CheckDent and (deltaVal &gt; ExternalDentTolerance)</l>
+<l>                        deltaDisp := deltaVal</l>
+<l>                    else</l>
+<l>                        isBurr := CheckBurr and (deltaPx &lt; -BurrTolerancePx)</l>
+<l>                        isDent := CheckDent and (deltaPx &gt; DentTolerancePx)</l>
+<l>                        deltaDisp := deltaPx</l>
+<l>                    endif</l>
+<c></c>
+<l>                    if (deltaDisp &lt; 0.0)</l>
+<l>                        MaxBurrDisp := max([MaxBurrDisp, abs(deltaDisp)])</l>
+<l>                    elseif (deltaDisp &gt; 0.0)</l>
+<l>                        MaxDentDisp := max([MaxDentDisp, deltaDisp])</l>
+<l>                    endif</l>
+<c></c>
+<l>                    if (isBurr)</l>
+<l>                        BurrCount := BurrCount + 1</l>
+<l>                        BurrRows := [BurrRows, DetMeasRow[i]]</l>
+<l>                        BurrCols := [BurrCols, DetMeasCol[i]]</l>
+<l>                    elseif (isDent)</l>
+<l>                        DentCount := DentCount + 1</l>
+<l>                        DentRows := [DentRows, DetMeasRow[i]]</l>
+<l>                        DentCols := [DentCols, DetMeasCol[i]]</l>
+<l>                    else</l>
+<l>                        NormalRows := [NormalRows, DetMeasRow[i]]</l>
+<l>                        NormalCols := [NormalCols, DetMeasCol[i]]</l>
+<l>                    endif</l>
+<c></c>
+<l>                    if (isBurr or isDent)</l>
+<l>                        ConsecAbnormal := ConsecAbnormal + 1</l>
+<l>                        CurRunBurr := CurRunBurr or isBurr</l>
+<l>                        CurRunDent := CurRunDent or isDent</l>
+<l>                        if (ConsecAbnormal &gt;= ReqConsec)</l>
+<l>                            QualifiedAbnormal := true</l>
+<l>                        endif</l>
+<l>                    else</l>
+<l>                        ConsecAbnormal := 0</l>
+<l>                        CurRunBurr := false</l>
+<l>                        CurRunDent := false</l>
+<l>                    endif</l>
+<l>                    MaxConsecAbnormal := max([MaxConsecAbnormal, ConsecAbnormal])</l>
+<l>                endfor</l>
+<l>                LocalOk := not QualifiedAbnormal</l>
+<c></c>
+<c>                * --- 6B. 整体距离判定: 超边 / 漏铜 ---</c>
+<l>                if (ReferenceBaseKind == 'CirclePoint' and PointBaseValid)</l>
+<l>                    OvRefR1 := DetLineR1</l>
+<l>                    OvRefC1 := DetLineC1</l>
+<l>                    OvRefR2 := DetLineR2</l>
+<l>                    OvRefC2 := DetLineC2</l>
+<l>                    OverallMeasR := PointCircFitRow</l>
+<l>                    OverallMeasC := PointCircFitCol</l>
+<l>                    HasOverall := true</l>
+<l>                elseif (UseReferenceLine and BaseLineValid)</l>
+<l>                    OvRefR1 := BaseLineR1</l>
+<l>                    OvRefC1 := BaseLineC1</l>
+<l>                    OvRefR2 := BaseLineR2</l>
+<l>                    OvRefC2 := BaseLineC2</l>
+<l>                    AllSignedOv := ((DetMeasRow - OvRefR1) * JNRow + (DetMeasCol - OvRefC1) * JNCol) * DirScale</l>
+<l>                    tuple_sort_index (AllSignedOv, OvSortIdx)</l>
+<l>                    Mid := NDet / 2</l>
+<l>                    if ((NDet % 2 == 0) and (NDet &gt; 1))</l>
+<l>                        OverallMeasR := (DetMeasRow[OvSortIdx[Mid - 1]] + DetMeasRow[OvSortIdx[Mid]]) * 0.5</l>
+<l>                        OverallMeasC := (DetMeasCol[OvSortIdx[Mid - 1]] + DetMeasCol[OvSortIdx[Mid]]) * 0.5</l>
+<l>                    else</l>
+<l>                        OverallMeasR := DetMeasRow[OvSortIdx[Mid]]</l>
+<l>                        OverallMeasC := DetMeasCol[OvSortIdx[Mid]]</l>
+<l>                    endif</l>
+<l>                    HasOverall := true</l>
+<l>                endif</l>
+<c></c>
+<l>                if (HasOverall)</l>
+<l>                    Odx := OvRefC2 - OvRefC1</l>
+<l>                    Ody := OvRefR2 - OvRefR1</l>
+<l>                    Olen := sqrt(Odx * Odx + Ody * Ody)</l>
+<l>                    if (Olen &lt; 1e-9)</l>
+<l>                        Olen := 1.0</l>
+<l>                    endif</l>
+<l>                    ONRow := Odx / Olen</l>
+<l>                    ONCol := -Ody / Olen</l>
+<l>                    if (ArrowCol * ONCol + ArrowRow * ONRow &gt;= 0.0)</l>
+<l>                        OvDirScale := 1.0</l>
+<l>                    else</l>
+<l>                        OvDirScale := -1.0</l>
+<l>                    endif</l>
+<l>                    OvPhysPerPx := sqrt((ONCol * ResX) * (ONCol * ResX) + (ONRow * ResY) * (ONRow * ResY))</l>
+<l>                    if (OvPhysPerPx &lt;= 0.0)</l>
+<l>                        OvPhysPerPx := (ResX + ResY) * 0.5</l>
+<l>                    endif</l>
+<c></c>
+<l>                    tProj := ((OverallMeasC - OvRefC1) * Odx + (OverallMeasR - OvRefR1) * Ody) / max([1e-9, Odx * Odx + Ody * Ody])</l>
+<l>                    OverallFootC := OvRefC1 + tProj * Odx</l>
+<l>                    OverallFootR := OvRefR1 + tProj * Ody</l>
+<c></c>
+<l>                    OvSignedDistPx := ((OverallMeasR - OvRefR1) * ONRow + (OverallMeasC - OvRefC1) * ONCol) * OvDirScale</l>
+<l>                    if (ReferenceBaseKind == 'CirclePoint')</l>
+<l>                        OvCenterSide := OvSignedDistPx</l>
+<l>                    else</l>
+<l>                        OvCenterSide := ((DetRowCur - OvRefR1) * ONRow + (DetColCur - OvRefC1) * ONCol) * OvDirScale</l>
+<l>                        if (abs(OvCenterSide) &lt; 1e-6)</l>
+<l>                            OvCenterSide := OvSignedDistPx</l>
+<l>                        endif</l>
+<l>                    endif</l>
+<l>                    if (abs(NominalDistancePx) &lt; 1e-9)</l>
+<l>                        OvSignedNomPx := 0.0</l>
+<l>                    elseif (abs(OvCenterSide) &lt; 1e-6 or OvCenterSide &gt;= 0.0)</l>
+<l>                        OvSignedNomPx := abs(NominalDistancePx)</l>
+<l>                    else</l>
+<l>                        OvSignedNomPx := -abs(NominalDistancePx)</l>
+<l>                    endif</l>
+<c></c>
+<l>                    OverallDistPx := abs(OvSignedDistPx)</l>
+<l>                    OverallDistMm := OverallDistPx * OvPhysPerPx</l>
+<l>                    NominalMm := NominalDistancePx * ((ResX + ResY) * 0.5)</l>
+<l>                    if (OvSignedNomPx &gt;= 0.0)</l>
+<l>                        SignedNomMm := abs(NominalMm)</l>
+<l>                    else</l>
+<l>                        SignedNomMm := -abs(NominalMm)</l>
+<l>                    endif</l>
+<l>                    OverallDeltaPx := OvSignedDistPx - OvSignedNomPx</l>
+<l>                    OverallDeltaMm := OvSignedDistPx * OvPhysPerPx - SignedNomMm</l>
+<c></c>
+<l>                    if (UsePhysMode)</l>
+<l>                        IsOverEdge := OverallDeltaMm &lt; -ExternalOverEdgeTolerance</l>
+<l>                        IsCopperLeak := OverallDeltaMm &gt; ExternalCopperLeakTolerance</l>
+<l>                    else</l>
+<l>                        IsOverEdge := OverallDeltaPx &lt; -BurrTolerancePx</l>
+<l>                        IsCopperLeak := OverallDeltaPx &gt; DentTolerancePx</l>
+<l>                    endif</l>
+<l>                    OverallOk := (not IsOverEdge) and (not IsCopperLeak)</l>
+<l>                endif</l>
+<c></c>
+<c>                * --- 6C. 角差计算 ---</c>
+<l>                if (AngleRefMode == 'Horizontal')</l>
+<l>                    RefAng := 0.0</l>
+<l>                    HasAngleDelta := true</l>
+<l>                elseif (AngleRefMode == 'Vertical')</l>
+<l>                    RefAng := 3.141592653589793 * 0.5</l>
+<l>                    HasAngleDelta := true</l>
+<l>                elseif (BaseLineValid)</l>
+<l>                    RefAng := BaseLineAngleRad</l>
+<l>                    HasAngleDelta := true</l>
+<l>                endif</l>
+<l>                if (HasAngleDelta)</l>
+<l>                    dAng := DetFittedAngleRad - RefAng</l>
+<l>                    while (dAng &gt; 3.141592653589793)</l>
+<l>                        dAng := dAng - 2.0 * 3.141592653589793</l>
+<l>                    endwhile</l>
+<l>                    while (dAng &lt; -3.141592653589793)</l>
+<l>                        dAng := dAng + 2.0 * 3.141592653589793</l>
+<l>                    endwhile</l>
+<l>                    if (dAng &gt; 3.141592653589793 * 0.5)</l>
+<l>                        dAng := dAng - 3.141592653589793</l>
+<l>                    endif</l>
+<l>                    if (dAng &lt; -3.141592653589793 * 0.5)</l>
+<l>                        dAng := dAng + 3.141592653589793</l>
+<l>                    endif</l>
+<l>                    AngleDeltaDeg := dAng * 180.0 / 3.141592653589793</l>
+<l>                endif</l>
 <l>            endif</l>
 <l>        endif</l>
-<l>    endfor</l>
-<c></c>
-<l>    if (AllCircOk and ReferenceBaseKind == 'CirclePair' and |FitCircRows| == 2)</l>
-<c>        * 双圆心连线作为基准线 (对应 LineFromCircleCenters)</c>
-<l>        DistCC := sqrt((FitCircRows[1] - FitCircRows[0]) * (FitCircRows[1] - FitCircRows[0]) + (FitCircCols[1] - FitCircCols[0]) * (FitCircCols[1] - FitCircCols[0]))</l>
-<l>        if (DistCC &gt;= 1e-9)</l>
-<l>            BaseLineR1 := FitCircRows[0]</l>
-<l>            BaseLineC1 := FitCircCols[0]</l>
-<l>            BaseLineR2 := FitCircRows[1]</l>
-<l>            BaseLineC2 := FitCircCols[1]</l>
-<l>            BaseLineAngleRad := atan2(BaseLineR2 - BaseLineR1, BaseLineC2 - BaseLineC1)</l>
-<l>            BaseLineValid := true</l>
-<l>        endif</l>
-<l>    elseif (AllCircOk and ReferenceBaseKind == 'CirclePoint' and |FitCircRows| == 1)</l>
-<l>        PointCircFitRow := FitCircRows[0]</l>
-<l>        PointCircFitCol := FitCircCols[0]</l>
-<l>        PointCircFitRad := FitCircRads[0]</l>
-<l>        PointBaseValid := true</l>
 <l>    endif</l>
-<l>endif</l>
 <c></c>
-<c>* ==============================================================================</c>
-<c>* 5. 检测 ROI 卡尺找边 + 正常点比例鲁棒直线拟合 (对应 TryFitLineByNormalRatio)</c>
-<c>* ==============================================================================</c>
-<l>if (HasMatchTransform)</l>
-<l>    affine_trans_point_2d (HomMat2D, DetRow, DetCol, DetRowCur, DetColCur)</l>
-<l>    affine_trans_point_2d (HomMat2D, DetRow - sin(DetPhi), DetCol + cos(DetPhi), DetAxR, DetAxC)</l>
-<l>    DetPhiCur := atan2(-(DetAxR - DetRowCur), DetAxC - DetColCur)</l>
-<l>else</l>
-<l>    DetRowCur := DetRow</l>
-<l>    DetColCur := DetCol</l>
-<l>    DetPhiCur := DetPhi</l>
-<l>endif</l>
+<l>    FinalOk := FrameOk and TemplateMatchOk and LocalOk and OverallOk</l>
+<l>    AllFramesOk := AllFramesOk and FinalOk</l>
+<l>    FrameOkList := [FrameOkList, FinalOk]</l>
+<l>    FrameScoreList := [FrameScoreList, MatchScoreVal]</l>
+<l>    FrameDetRowList := [FrameDetRowList, DetRowCur]</l>
+<l>    FrameDetColList := [FrameDetColList, DetColCur]</l>
+<l>    FrameDetPhiList := [FrameDetPhiList, DetPhiCur]</l>
+<l>    FrameShiftPxList := [FrameShiftPxList, MatchShiftPx]</l>
+<l>    FrameAngleDegList := [FrameAngleDegList, MatchAngleDeltaDeg]</l>
+<l>    LastMatchScore := MatchScoreVal</l>
+<l>    LastDetRowCur := DetRowCur</l>
+<l>    LastDetColCur := DetColCur</l>
+<l>    LastDetPhiCur := DetPhiCur</l>
+<l>    LastFinalOk := FinalOk</l>
+<l>    LastFailReason := FailReason</l>
 <c></c>
-<l>gen_rectangle2 (DetRectCur, DetRowCur, DetColCur, DetPhiCur, DetLen1, DetLen2)</l>
-<l>reduce_domain (ImageCur, DetRectCur, ImageDetReduced)</l>
-<c></c>
-<l>create_metrology_model (MetrologyHandle)</l>
-<l>set_metrology_model_image_size (MetrologyHandle, CurWidth, CurHeight)</l>
-<l>dR1 := DetRowCur + sin(DetPhiCur) * DetLen1</l>
-<l>dC1 := DetColCur - cos(DetPhiCur) * DetLen1</l>
-<l>dR2 := DetRowCur - sin(DetPhiCur) * DetLen1</l>
-<l>dC2 := DetColCur + cos(DetPhiCur) * DetLen1</l>
-<l>add_metrology_object_line_measure (MetrologyHandle, dR1, dC1, dR2, dC2, max([1.0, DetMeasureLen]), max([1.0, DetMeasureWidth]), max([0.4, DetSigma]), max([1.0, DetThreshold]), [], [], DetIdx)</l>
-<l>set_metrology_object_param (MetrologyHandle, DetIdx, 'num_measures', max([1, DetNumMeasures]))</l>
-<l>set_metrology_object_param (MetrologyHandle, DetIdx, 'measure_interpolation', DetInterp)</l>
-<l>set_metrology_object_param (MetrologyHandle, DetIdx, 'measure_select', DetSelect)</l>
-<l>set_metrology_object_param (MetrologyHandle, DetIdx, 'measure_transition', DetTransition)</l>
-<l>apply_metrology_model (ImageDetReduced, MetrologyHandle)</l>
-<l>get_metrology_object_measures (DetMeasureContours, MetrologyHandle, DetIdx, 'all', DetMeasRow, DetMeasCol)</l>
-<l>clear_metrology_model (MetrologyHandle)</l>
-<c></c>
-<l>if (|DetMeasRow| &lt; 2)</l>
+<c>    * ==========================================================================</c>
+<c>    * 7. 结果可视化</c>
+<c>    * ==========================================================================</c>
 <l>    dev_display (ImageCur)</l>
-<l>    dev_set_color ('red')</l>
-<l>    dev_display (DetRectCur)</l>
-<l>    dev_disp_text ('NG: 检测ROI卡尺测量点不足！', 'window', 12, 12, 'red', [], [])</l>
-<l>    if (ModelID != -1)</l>
-<l>        clear_shape_model (ModelID)</l>
-<l>    endif</l>
-<l>    stop ()</l>
-<l>endif</l>
 <c></c>
-<c>* --- 正常点比例截尾最小二乘拟合 (与 C# TryFitLineByNormalRatio 数学完全等价) ---</c>
-<l>NDet := |DetMeasRow|</l>
-<l>NormRatio := max([0.10, min([1.0, DetLineFitNormalRatio])])</l>
-<l>KeepCount := max([2, min([NDet, int(round(real(NDet) * NormRatio))])])</l>
-<c></c>
-<l>SampleCount := min([64, NDet])</l>
-<l>SampleIdx := []</l>
-<l>for i := 0 to SampleCount - 1 by 1</l>
-<l>    if (SampleCount == 1)</l>
-<l>        idx := 0</l>
-<l>    else</l>
-<l>        idx := int(round(real(i) * real(NDet - 1) / real(SampleCount - 1)))</l>
-<l>    endif</l>
-<l>    if (|SampleIdx| == 0)</l>
-<l>        SampleIdx := [idx]</l>
-<l>    elseif (SampleIdx[|SampleIdx| - 1] != idx)</l>
-<l>        SampleIdx := [SampleIdx, idx]</l>
-<l>    endif</l>
-<l>endfor</l>
-<c></c>
-<l>FallbackDirRow := -sin(DetPhiCur)</l>
-<l>FallbackDirCol := cos(DetPhiCur)</l>
-<l>BestTrimRes := 1e30</l>
-<l>BestDist2 := -1.0</l>
-<l>FitRowC := mean(DetMeasRow)</l>
-<l>FitColC := mean(DetMeasCol)</l>
-<l>FitDirRow := FallbackDirRow</l>
-<l>FitDirCol := FallbackDirCol</l>
-<c></c>
-<l>for j := 0 to |SampleIdx| - 1 by 1</l>
-<l>    p1Idx := SampleIdx[j]</l>
-<l>    r1 := DetMeasRow[p1Idx]</l>
-<l>    c1 := DetMeasCol[p1Idx]</l>
-<l>    for k := j + 1 to |SampleIdx| - 1 by 1</l>
-<l>        p2Idx := SampleIdx[k]</l>
-<l>        dc := DetMeasCol[p2Idx] - c1</l>
-<l>        dr := DetMeasRow[p2Idx] - r1</l>
-<l>        dist2 := dc * dc + dr * dr</l>
-<l>        if (dist2 &lt;= 1e-12)</l>
-<l>            continue</l>
+<l>    if (MatchEnabled)</l>
+<l>        if (UseTemplateSearchRoi)</l>
+<l>            dev_set_color ('yellow')</l>
+<l>            dev_display (SearchRectCur)</l>
 <l>        endif</l>
-<l>        dlen := sqrt(dist2)</l>
-<l>        dirR := dr / dlen</l>
-<l>        dirC := dc / dlen</l>
-<l>        perp := (DetMeasCol - c1) * dirR - (DetMeasRow - r1) * dirC</l>
-<l>        res2 := perp * perp</l>
-<l>        tuple_sort (res2, res2Sorted)</l>
-<l>        trimRes := sum(res2Sorted[0:KeepCount - 1]) / real(KeepCount)</l>
-<l>        if (BestTrimRes &gt;= 1e29)</l>
-<l>            eps := 0.0</l>
-<l>        else</l>
-<l>            eps := max([1.0, abs(BestTrimRes)]) * 1e-12</l>
+<l>        if (TemplateMatchOk)</l>
+<l>            gen_rectangle2 (TplRectDisp, TplRowCur, TplColCur, TplPhiCur, TplLen1, TplLen2)</l>
+<l>            dev_set_color ('spring green')</l>
+<l>            dev_display (TplRectDisp)</l>
+<l>            dev_set_color ('green')</l>
+<l>            dev_display (MatchedModelContours)</l>
 <l>        endif</l>
-<l>        if (trimRes &lt; BestTrimRes - eps or (abs(trimRes - BestTrimRes) &lt;= eps and dist2 &gt; BestDist2))</l>
-<l>            BestTrimRes := trimRes</l>
-<l>            BestDist2 := dist2</l>
-<l>            FitRowC := (r1 + DetMeasRow[p2Idx]) * 0.5</l>
-<l>            FitColC := (c1 + DetMeasCol[p2Idx]) * 0.5</l>
-<l>            FitDirRow := dirR</l>
-<l>            FitDirCol := dirC</l>
+<l>    endif</l>
+<c></c>
+<l>    if (FrameOk or DetLineValid)</l>
+<l>        dev_set_color ('blue')</l>
+<l>        dev_display (BaseVisualObjects)</l>
+<l>        if (BaseLineValid)</l>
+<l>            gen_contour_polygon_xld (BaseLineDisp, [BaseLineR1, BaseLineR2], [BaseLineC1, BaseLineC2])</l>
+<l>            dev_set_color ('slate blue')</l>
+<l>            dev_display (BaseLineDisp)</l>
 <l>        endif</l>
-<l>    endfor</l>
-<l>endfor</l>
 <c></c>
-<c>* 4 轮截尾 TLS 正交回归精修</c>
-<l>for iter := 0 to 3 by 1</l>
-<l>    perp := (DetMeasCol - FitColC) * FitDirRow - (DetMeasRow - FitRowC) * FitDirCol</l>
-<l>    res2 := perp * perp</l>
-<l>    tuple_sort_index (res2, SortIndices)</l>
-<l>    InlierIdx := SortIndices[0:KeepCount - 1]</l>
-<l>    InRows := DetMeasRow[InlierIdx]</l>
-<l>    InCols := DetMeasCol[InlierIdx]</l>
-<l>    rc := mean(InRows)</l>
-<l>    cc := mean(InCols)</l>
-<l>    dx := InCols - cc</l>
-<l>    dy := InRows - rc</l>
-<l>    sxx := sum(dx * dx)</l>
-<l>    sxy := sum(dx * dy)</l>
-<l>    syy := sum(dy * dy)</l>
-<l>    if (sxx + syy &lt;= 1e-12)</l>
-<l>        break</l>
+<l>        dev_set_color ('cyan')</l>
+<l>        dev_display (DetRectCur)</l>
+<l>        if (DetLineValid)</l>
+<l>            gen_contour_polygon_xld (DetLineDisp, [DetLineR1, DetLineR2], [DetLineC1, DetLineC2])</l>
+<l>            dev_set_color ('deep sky blue')</l>
+<l>            dev_display (DetLineDisp)</l>
+<l>        endif</l>
+<c></c>
+<l>        if (|NormalRows| &gt; 0)</l>
+<l>            gen_cross_contour_xld (CrossNormal, NormalRows, NormalCols, 6, 0.785398)</l>
+<l>            dev_set_color ('green')</l>
+<l>            dev_display (CrossNormal)</l>
+<l>        endif</l>
+<l>        if (|BurrRows| &gt; 0)</l>
+<l>            gen_cross_contour_xld (CrossBurr, BurrRows, BurrCols, 10, 0.785398)</l>
+<l>            dev_set_color ('red')</l>
+<l>            dev_display (CrossBurr)</l>
+<l>        endif</l>
+<l>        if (|DentRows| &gt; 0)</l>
+<l>            gen_cross_contour_xld (CrossDent, DentRows, DentCols, 10, 0.785398)</l>
+<l>            dev_set_color ('orange')</l>
+<l>            dev_display (CrossDent)</l>
+<l>        endif</l>
+<c></c>
+<l>        if (HasOverall)</l>
+<l>            gen_contour_polygon_xld (OverallLineDisp, [OverallMeasR, OverallFootR], [OverallMeasC, OverallFootC])</l>
+<l>            dev_set_color ('magenta')</l>
+<l>            dev_display (OverallLineDisp)</l>
+<l>        endif</l>
 <l>    endif</l>
-<l>    theta := 0.5 * atan2(2.0 * sxy, sxx - syy)</l>
-<l>    dirC := cos(theta)</l>
-<l>    dirR := sin(theta)</l>
-<l>    if (dirR * FallbackDirRow + dirC * FallbackDirCol &lt; 0.0)</l>
-<l>        dirR := -dirR</l>
-<l>        dirC := -dirC</l>
-<l>    endif</l>
-<l>    FitRowC := rc</l>
-<l>    FitColC := cc</l>
-<l>    FitDirRow := dirR</l>
-<l>    FitDirCol := dirC</l>
-<l>endfor</l>
-<c></c>
-<l>DetLineR1 := FitRowC - FitDirRow * DetLen1</l>
-<l>DetLineC1 := FitColC - FitDirCol * DetLen1</l>
-<l>DetLineR2 := FitRowC + FitDirRow * DetLen1</l>
-<l>DetLineC2 := FitColC + FitDirCol * DetLen1</l>
-<l>DetFittedAngleRad := atan2(FitDirRow, FitDirCol)</l>
-<c></c>
-<c>* ==============================================================================</c>
-<c>* 6. 局部毛刺/凹陷判定 &amp; 整体超边/漏铜判定 &amp; 角差计算</c>
-<c>* ==============================================================================</c>
-<l>UseRefJudgeLine := UseReferenceLine and (ReferenceBaseKind != 'CirclePoint')</l>
-<l>if (UseRefJudgeLine)</l>
-<l>    if (not BaseLineValid)</l>
-<l>        throw ('关联基准线无效，无法进行基准线判定！')</l>
-<l>    endif</l>
-<l>    JudgeR1 := BaseLineR1</l>
-<l>    JudgeC1 := BaseLineC1</l>
-<l>    JudgeR2 := BaseLineR2</l>
-<l>    JudgeC2 := BaseLineC2</l>
-<l>else</l>
-<l>    JudgeR1 := DetLineR1</l>
-<l>    JudgeC1 := DetLineC1</l>
-<l>    JudgeR2 := DetLineR2</l>
-<l>    JudgeC2 := DetLineC2</l>
-<l>endif</l>
-<c></c>
-<c>* 构建判定线有向法向量 (对应 SignedLine.FromLine + ResolvePositiveDirectionScale)</c>
-<l>Jdx := JudgeC2 - JudgeC1</l>
-<l>Jdy := JudgeR2 - JudgeR1</l>
-<l>Jlen := sqrt(Jdx * Jdx + Jdy * Jdy)</l>
-<l>if (Jlen &lt; 1e-9)</l>
-<l>    Jlen := 1.0</l>
-<l>endif</l>
-<l>JNRow := Jdx / Jlen</l>
-<l>JNCol := -Jdy / Jlen</l>
-<c></c>
-<c>* ROI 垂直搜索箭头方向 (Halcon Phi=0 时向下: ArrowRow=1, ArrowCol=0)</c>
-<l>ArrowCol := sin(DetPhiCur)</l>
-<l>ArrowRow := cos(DetPhiCur)</l>
-<l>if (ArrowCol * JNCol + ArrowRow * JNRow &gt;= 0.0)</l>
-<l>    DirScale := 1.0</l>
-<l>else</l>
-<l>    DirScale := -1.0</l>
-<l>endif</l>
-<c></c>
-<c>* 计算沿法向的物理当量 (mm/px)</c>
-<l>ResX := PixelResolutionX</l>
-<l>ResY := PixelResolutionY</l>
-<l>if (ResX &lt;= 0.0 and ResY &gt; 0.0)</l>
-<l>    ResX := ResY</l>
-<l>endif</l>
-<l>if (ResY &lt;= 0.0 and ResX &gt; 0.0)</l>
-<l>    ResY := ResX</l>
-<l>endif</l>
-<l>if (ResX &lt;= 0.0)</l>
-<l>    ResX := 1.0</l>
-<l>endif</l>
-<l>if (ResY &lt;= 0.0)</l>
-<l>    ResY := 1.0</l>
-<l>endif</l>
-<l>PhysPerPx := sqrt((JNCol * ResX) * (JNCol * ResX) + (JNRow * ResY) * (JNRow * ResY))</l>
-<l>if (PhysPerPx &lt;= 0.0)</l>
-<l>    PhysPerPx := (ResX + ResY) * 0.5</l>
-<l>endif</l>
-<c></c>
-<c>* 有符号标称距离 (基准线模式使用 NominalDistancePx，自拟合线模式为 0)</c>
-<l>if (UseRefJudgeLine and abs(NominalDistancePx) &gt;= 1e-9)</l>
-<l>    CenterSide := ((DetRowCur - JudgeR1) * JNRow + (DetColCur - JudgeC1) * JNCol) * DirScale</l>
-<l>    if (abs(CenterSide) &lt; 1e-6)</l>
-<l>        CenterSide := ((FitRowC - JudgeR1) * JNRow + (FitColC - JudgeC1) * JNCol) * DirScale</l>
-<l>    endif</l>
-<l>    if (abs(CenterSide) &lt; 1e-6 or CenterSide &gt;= 0.0)</l>
-<l>        SignedNominalPx := abs(NominalDistancePx)</l>
-<l>    else</l>
-<l>        SignedNominalPx := -abs(NominalDistancePx)</l>
-<l>    endif</l>
-<l>else</l>
-<l>    SignedNominalPx := 0.0</l>
-<l>endif</l>
-<c></c>
-<c>* --- 6A. 逐点判定毛刺 / 凹陷 (对应 EvaluateDetectItem) ---</c>
-<l>UsePhysMode := UseExternalTolerance and (ExternalBurrTolerance &gt;= 0.0) and (PixelResolutionX &gt; 0.0) and (PixelResolutionY &gt; 0.0)</l>
-<l>CheckBurr := (DetectMode == 'Both') or (DetectMode == 'BurrOnly')</l>
-<l>CheckDent := (DetectMode == 'Both') or (DetectMode == 'DentOnly')</l>
-<l>ReqConsec := max([1, ConsecutiveAbnormalPointCount])</l>
-<c></c>
-<l>BurrCount := 0</l>
-<l>DentCount := 0</l>
-<l>ConsecAbnormal := 0</l>
-<l>MaxConsecAbnormal := 0</l>
-<l>QualifiedAbnormal := false</l>
-<l>QualifiedBurr := false</l>
-<l>QualifiedDent := false</l>
-<l>CurRunBurr := false</l>
-<l>CurRunDent := false</l>
-<l>MaxBurrDisp := 0.0</l>
-<l>MaxDentDisp := 0.0</l>
-<c></c>
-<l>NormalRows := []</l>
-<l>NormalCols := []</l>
-<l>BurrRows := []</l>
-<l>BurrCols := []</l>
-<l>DentRows := []</l>
-<l>DentCols := []</l>
-<c></c>
-<l>for i := 0 to NDet - 1 by 1</l>
-<l>    rawDist := (DetMeasRow[i] - JudgeR1) * JNRow + (DetMeasCol[i] - JudgeC1) * JNCol</l>
-<l>    signedDistPx := rawDist * DirScale</l>
-<l>    deltaPx := signedDistPx - SignedNominalPx</l>
-<l>    deltaVal := deltaPx * PhysPerPx</l>
 <c></c>
 <l>    if (UsePhysMode)</l>
-<l>        isBurr := CheckBurr and (deltaVal &lt; -ExternalBurrTolerance)</l>
-<l>        isDent := CheckDent and (deltaVal &gt; ExternalDentTolerance)</l>
-<l>        deltaDisp := deltaVal</l>
+<l>        UnitStr := 'mm'</l>
+<l>        OvDistStr := OverallDistMm$'.4f' + 'mm (d=' + OverallDeltaMm$'+.4f' + 'mm)'</l>
 <l>    else</l>
-<l>        isBurr := CheckBurr and (deltaPx &lt; -BurrTolerancePx)</l>
-<l>        isDent := CheckDent and (deltaPx &gt; DentTolerancePx)</l>
-<l>        deltaDisp := deltaPx</l>
+<l>        UnitStr := 'px'</l>
+<l>        OvDistStr := OverallDistPx$'.2f' + 'px (d=' + OverallDeltaPx$'+.2f' + 'px)'</l>
 <l>    endif</l>
 <c></c>
-<l>    if (deltaDisp &lt; 0.0)</l>
-<l>        MaxBurrDisp := max([MaxBurrDisp, abs(deltaDisp)])</l>
-<l>    elseif (deltaDisp &gt; 0.0)</l>
-<l>        MaxDentDisp := max([MaxDentDisp, deltaDisp])</l>
-<l>    endif</l>
-<c></c>
-<l>    if (isBurr)</l>
-<l>        BurrCount := BurrCount + 1</l>
-<l>        BurrRows := [BurrRows, DetMeasRow[i]]</l>
-<l>        BurrCols := [BurrCols, DetMeasCol[i]]</l>
-<l>    elseif (isDent)</l>
-<l>        DentCount := DentCount + 1</l>
-<l>        DentRows := [DentRows, DetMeasRow[i]]</l>
-<l>        DentCols := [DentCols, DetMeasCol[i]]</l>
+<l>    if (IsOverEdge)</l>
+<l>        OverEdgeStr := 'NG'</l>
 <l>    else</l>
-<l>        NormalRows := [NormalRows, DetMeasRow[i]]</l>
-<l>        NormalCols := [NormalCols, DetMeasCol[i]]</l>
+<l>        OverEdgeStr := 'OK'</l>
+<l>    endif</l>
+<l>    if (IsCopperLeak)</l>
+<l>        CopperLeakStr := 'NG'</l>
+<l>    else</l>
+<l>        CopperLeakStr := 'OK'</l>
 <l>    endif</l>
 <c></c>
-<l>    if (isBurr or isDent)</l>
-<l>        ConsecAbnormal := ConsecAbnormal + 1</l>
-<l>        CurRunBurr := CurRunBurr or isBurr</l>
-<l>        CurRunDent := CurRunDent or isDent</l>
-<l>        if (ConsecAbnormal &gt;= ReqConsec)</l>
-<l>            QualifiedAbnormal := true</l>
-<l>            QualifiedBurr := QualifiedBurr or CurRunBurr</l>
-<l>            QualifiedDent := QualifiedDent or CurRunDent</l>
+<l>    if (FinalOk)</l>
+<l>        StatusStr := '帧[' + (ImgIdx + 1) + '/' + |CurImagePaths| + '] 总体结果: OK'</l>
+<l>        StatusColor := 'forest green'</l>
+<l>    else</l>
+<l>        StatusStr := '帧[' + (ImgIdx + 1) + '/' + |CurImagePaths| + '] 总体结果: NG'</l>
+<l>        StatusColor := 'red'</l>
+<l>    endif</l>
+<c></c>
+<l>    MsgLines := [StatusStr, '匹配分数: ' + MatchScoreVal$'.3f' + ' | 平移: ' + MatchShiftPx$'.1f' + 'px | 旋转: ' + MatchAngleDeltaDeg$'+.2f' + 'deg', '检测ROI当前位置: R=' + DetRowCur$'.1f' + ' C=' + DetColCur$'.1f' + ' Phi=' + deg(DetPhiCur)$'.2f' + 'deg']</l>
+<l>    if (FailReason != '')</l>
+<l>        MsgLines := [MsgLines, '失败原因: ' + FailReason]</l>
+<l>    else</l>
+<l>        MsgLines := [MsgLines, '毛刺点数: ' + BurrCount + ' | 凹陷点数: ' + DentCount + ' | 最大连续异常: ' + MaxConsecAbnormal + '/' + ReqConsec, '最大毛刺: ' + MaxBurrDisp$'.3f' + UnitStr + ' | 最大凹陷: ' + MaxDentDisp$'.3f' + UnitStr]</l>
+<l>        if (HasOverall)</l>
+<l>            MsgLines := [MsgLines, '整体距离: ' + OvDistStr + ' | 超边=' + OverEdgeStr + ' | 漏铜=' + CopperLeakStr]</l>
 <l>        endif</l>
-<l>    else</l>
-<l>        ConsecAbnormal := 0</l>
-<l>        CurRunBurr := false</l>
-<l>        CurRunDent := false</l>
+<l>        if (HasAngleDelta)</l>
+<l>            MsgLines := [MsgLines, '角差: ' + AngleDeltaDeg$'.3f' + ' deg']</l>
+<l>        endif</l>
 <l>    endif</l>
-<l>    MaxConsecAbnormal := max([MaxConsecAbnormal, ConsecAbnormal])</l>
+<l>    dev_disp_text (MsgLines, 'window', 12, 12, StatusColor, [], [])</l>
+<c></c>
+<l>    if (PauseBetweenFrames and (ImgIdx &lt; |CurImagePaths| - 1))</l>
+<l>        stop ()</l>
+<l>    endif</l>
 <l>endfor</l>
-<c></c>
-<l>LocalOk := not QualifiedAbnormal</l>
-<c></c>
-<c>* --- 6B. 整体距离判定: 超边 / 漏铜 (对应 EvaluateOverallDistance) ---</c>
-<l>HasOverall := false</l>
-<l>OverallOk := true</l>
-<l>IsOverEdge := false</l>
-<l>IsCopperLeak := false</l>
-<l>OverallDistPx := 0.0</l>
-<l>OverallDistMm := 0.0</l>
-<l>OverallDeltaPx := 0.0</l>
-<l>OverallDeltaMm := 0.0</l>
-<l>OverallMeasR := 0.0</l>
-<l>OverallMeasC := 0.0</l>
-<l>OverallFootR := 0.0</l>
-<l>OverallFootC := 0.0</l>
-<c></c>
-<l>if (ReferenceBaseKind == 'CirclePoint' and PointBaseValid)</l>
-<c>    * 圆点基准: 圆心到检测拟合直线的距离</c>
-<l>    OvRefR1 := DetLineR1</l>
-<l>    OvRefC1 := DetLineC1</l>
-<l>    OvRefR2 := DetLineR2</l>
-<l>    OvRefC2 := DetLineC2</l>
-<l>    OverallMeasR := PointCircFitRow</l>
-<l>    OverallMeasC := PointCircFitCol</l>
-<l>    HasOverall := true</l>
-<l>elseif (UseReferenceLine and BaseLineValid)</l>
-<c>    * 直线/双圆基准: 取所有检测点有向距离的中位点到基准线的距离 (对应 TryGetRobustOverallMeasurePoint)</c>
-<l>    OvRefR1 := BaseLineR1</l>
-<l>    OvRefC1 := BaseLineC1</l>
-<l>    OvRefR2 := BaseLineR2</l>
-<l>    OvRefC2 := BaseLineC2</l>
-<l>    AllSignedOv := ((DetMeasRow - OvRefR1) * JNRow + (DetMeasCol - OvRefC1) * JNCol) * DirScale</l>
-<l>    tuple_sort_index (AllSignedOv, OvSortIdx)</l>
-<l>    Mid := NDet / 2</l>
-<l>    if ((NDet % 2 == 0) and (NDet &gt; 1))</l>
-<l>        OverallMeasR := (DetMeasRow[OvSortIdx[Mid - 1]] + DetMeasRow[OvSortIdx[Mid]]) * 0.5</l>
-<l>        OverallMeasC := (DetMeasCol[OvSortIdx[Mid - 1]] + DetMeasCol[OvSortIdx[Mid]]) * 0.5</l>
-<l>    else</l>
-<l>        OverallMeasR := DetMeasRow[OvSortIdx[Mid]]</l>
-<l>        OverallMeasC := DetMeasCol[OvSortIdx[Mid]]</l>
-<l>    endif</l>
-<l>    HasOverall := true</l>
-<l>endif</l>
-<c></c>
-<l>if (HasOverall)</l>
-<l>    Odx := OvRefC2 - OvRefC1</l>
-<l>    Ody := OvRefR2 - OvRefR1</l>
-<l>    Olen := sqrt(Odx * Odx + Ody * Ody)</l>
-<l>    if (Olen &lt; 1e-9)</l>
-<l>        Olen := 1.0</l>
-<l>    endif</l>
-<l>    ONRow := Odx / Olen</l>
-<l>    ONCol := -Ody / Olen</l>
-<l>    if (ArrowCol * ONCol + ArrowRow * ONRow &gt;= 0.0)</l>
-<l>        OvDirScale := 1.0</l>
-<l>    else</l>
-<l>        OvDirScale := -1.0</l>
-<l>    endif</l>
-<l>    OvPhysPerPx := sqrt((ONCol * ResX) * (ONCol * ResX) + (ONRow * ResY) * (ONRow * ResY))</l>
-<l>    if (OvPhysPerPx &lt;= 0.0)</l>
-<l>        OvPhysPerPx := (ResX + ResY) * 0.5</l>
-<l>    endif</l>
-<c></c>
-<c>    * 垂足计算 (ProjectPointToLine)</c>
-<l>    tProj := ((OverallMeasC - OvRefC1) * Odx + (OverallMeasR - OvRefR1) * Ody) / max([1e-9, Odx * Odx + Ody * Ody])</l>
-<l>    OverallFootC := OvRefC1 + tProj * Odx</l>
-<l>    OverallFootR := OvRefR1 + tProj * Ody</l>
-<c></c>
-<l>    OvSignedDistPx := ((OverallMeasR - OvRefR1) * ONRow + (OverallMeasC - OvRefC1) * ONCol) * OvDirScale</l>
-<l>    OvCenterSide := ((DetRowCur - OvRefR1) * ONRow + (DetColCur - OvRefC1) * ONCol) * OvDirScale</l>
-<l>    if (abs(OvCenterSide) &lt; 1e-6)</l>
-<l>        OvCenterSide := OvSignedDistPx</l>
-<l>    endif</l>
-<l>    if (abs(NominalDistancePx) &lt; 1e-9)</l>
-<l>        OvSignedNomPx := 0.0</l>
-<l>    elseif (abs(OvCenterSide) &lt; 1e-6 or OvCenterSide &gt;= 0.0)</l>
-<l>        OvSignedNomPx := abs(NominalDistancePx)</l>
-<l>    else</l>
-<l>        OvSignedNomPx := -abs(NominalDistancePx)</l>
-<l>    endif</l>
-<c></c>
-<l>    OverallDistPx := abs(OvSignedDistPx)</l>
-<l>    OverallDistMm := OverallDistPx * OvPhysPerPx</l>
-<l>    NominalMm := NominalDistancePx * ((ResX + ResY) * 0.5)</l>
-<l>    if (OvSignedNomPx &gt;= 0.0)</l>
-<l>        SignedNomMm := abs(NominalMm)</l>
-<l>    else</l>
-<l>        SignedNomMm := -abs(NominalMm)</l>
-<l>    endif</l>
-<l>    OverallDeltaPx := OvSignedDistPx - OvSignedNomPx</l>
-<l>    OverallDeltaMm := OvSignedDistPx * OvPhysPerPx - SignedNomMm</l>
-<c></c>
-<l>    if (UsePhysMode)</l>
-<l>        IsOverEdge := OverallDeltaMm &lt; -ExternalOverEdgeTolerance</l>
-<l>        IsCopperLeak := OverallDeltaMm &gt; ExternalCopperLeakTolerance</l>
-<l>    else</l>
-<l>        IsOverEdge := OverallDeltaPx &lt; -BurrTolerancePx</l>
-<l>        IsCopperLeak := OverallDeltaPx &gt; DentTolerancePx</l>
-<l>    endif</l>
-<l>    OverallOk := (not IsOverEdge) and (not IsCopperLeak)</l>
-<l>endif</l>
-<c></c>
-<c>* --- 6C. 角差计算 (对应 ComputeAngleReference) ---</c>
-<l>HasAngleDelta := false</l>
-<l>AngleDeltaDeg := 0.0</l>
-<l>if (AngleRefMode == 'Horizontal')</l>
-<l>    RefAng := 0.0</l>
-<l>    HasAngleDelta := true</l>
-<l>elseif (AngleRefMode == 'Vertical')</l>
-<l>    RefAng := 3.141592653589793 * 0.5</l>
-<l>    HasAngleDelta := true</l>
-<l>elseif (BaseLineValid)</l>
-<l>    RefAng := BaseLineAngleRad</l>
-<l>    HasAngleDelta := true</l>
-<l>endif</l>
-<l>if (HasAngleDelta)</l>
-<l>    dAng := DetFittedAngleRad - RefAng</l>
-<l>    while (dAng &gt; 3.141592653589793)</l>
-<l>        dAng := dAng - 2.0 * 3.141592653589793</l>
-<l>    endwhile</l>
-<l>    while (dAng &lt; -3.141592653589793)</l>
-<l>        dAng := dAng + 2.0 * 3.141592653589793</l>
-<l>    endwhile</l>
-<l>    if (dAng &gt; 3.141592653589793 * 0.5)</l>
-<l>        dAng := dAng - 3.141592653589793</l>
-<l>    endif</l>
-<l>    if (dAng &lt; -3.141592653589793 * 0.5)</l>
-<l>        dAng := dAng + 3.141592653589793</l>
-<l>    endif</l>
-<l>    AngleDeltaDeg := dAng * 180.0 / 3.141592653589793</l>
-<l>endif</l>
-<c></c>
-<l>FinalOk := TemplateMatchOk and LocalOk and OverallOk</l>
-<c></c>
-<c>* ==============================================================================</c>
-<c>* 7. 结果可视化与资源释放</c>
-<c>* ==============================================================================</c>
-<l>dev_display (ImageCur)</l>
-<c></c>
-<c>* 搜索区域与匹配模板</c>
-<l>if (MatchEnabled)</l>
-<l>    if (UseTemplateSearchRoi)</l>
-<l>        dev_set_color ('yellow')</l>
-<l>        dev_display (SearchRectCur)</l>
-<l>    endif</l>
-<l>    gen_rectangle2 (TplRectDisp, TplRowCur, TplColCur, TplPhiCur, TplLen1, TplLen2)</l>
-<l>    dev_set_color ('spring green')</l>
-<l>    dev_display (TplRectDisp)</l>
-<l>    dev_set_color ('green')</l>
-<l>    dev_display (MatchedModelContours)</l>
-<l>endif</l>
-<c></c>
-<c>* 基准特征与基准线</c>
-<l>dev_set_color ('blue')</l>
-<l>dev_display (BaseVisualObjects)</l>
-<l>if (BaseLineValid)</l>
-<l>    gen_contour_polygon_xld (BaseLineDisp, [BaseLineR1, BaseLineR2], [BaseLineC1, BaseLineC2])</l>
-<l>    dev_set_color ('slate blue')</l>
-<l>    dev_display (BaseLineDisp)</l>
-<l>endif</l>
-<c></c>
-<c>* 检测 ROI 与拟合线</c>
-<l>dev_set_color ('cyan')</l>
-<l>dev_display (DetRectCur)</l>
-<l>gen_contour_polygon_xld (DetLineDisp, [DetLineR1, DetLineR2], [DetLineC1, DetLineC2])</l>
-<l>dev_set_color ('deep sky blue')</l>
-<l>dev_display (DetLineDisp)</l>
-<c></c>
-<c>* 正常点(绿) / 毛刺点(红) / 凹陷点(橙)</c>
-<l>if (|NormalRows| &gt; 0)</l>
-<l>    gen_cross_contour_xld (CrossNormal, NormalRows, NormalCols, 6, 0.785398)</l>
-<l>    dev_set_color ('green')</l>
-<l>    dev_display (CrossNormal)</l>
-<l>endif</l>
-<l>if (|BurrRows| &gt; 0)</l>
-<l>    gen_cross_contour_xld (CrossBurr, BurrRows, BurrCols, 10, 0.785398)</l>
-<l>    dev_set_color ('red')</l>
-<l>    dev_display (CrossBurr)</l>
-<l>endif</l>
-<l>if (|DentRows| &gt; 0)</l>
-<l>    gen_cross_contour_xld (CrossDent, DentRows, DentCols, 10, 0.785398)</l>
-<l>    dev_set_color ('orange')</l>
-<l>    dev_display (CrossDent)</l>
-<l>endif</l>
-<c></c>
-<c>* 整体距离连线 (洋红)</c>
-<l>if (HasOverall)</l>
-<l>    gen_contour_polygon_xld (OverallLineDisp, [OverallMeasR, OverallFootR], [OverallMeasC, OverallFootC])</l>
-<l>    dev_set_color ('magenta')</l>
-<l>    dev_display (OverallLineDisp)</l>
-<l>endif</l>
-<c></c>
-<c>* 结果汇总文字</c>
-<l>if (UsePhysMode)</l>
-<l>    UnitStr := 'mm'</l>
-<l>    OvDistStr := OverallDistMm$'.4f' + 'mm (d=' + OverallDeltaMm$'+.4f' + 'mm)'</l>
-<l>else</l>
-<l>    UnitStr := 'px'</l>
-<l>    OvDistStr := OverallDistPx$'.2f' + 'px (d=' + OverallDeltaPx$'+.2f' + 'px)'</l>
-<l>endif</l>
-<c></c>
-<l>if (IsOverEdge)</l>
-<l>    OverEdgeStr := 'NG'</l>
-<l>else</l>
-<l>    OverEdgeStr := 'OK'</l>
-<l>endif</l>
-<l>if (IsCopperLeak)</l>
-<l>    CopperLeakStr := 'NG'</l>
-<l>else</l>
-<l>    CopperLeakStr := 'OK'</l>
-<l>endif</l>
-<c></c>
-<l>if (FinalOk)</l>
-<l>    StatusStr := '总体结果: OK'</l>
-<l>    StatusColor := 'forest green'</l>
-<l>else</l>
-<l>    StatusStr := '总体结果: NG'</l>
-<l>    StatusColor := 'red'</l>
-<l>endif</l>
-<c></c>
-<l>MsgLines := [StatusStr, '匹配分数: ' + MatchScoreVal$'.3f', '毛刺点数: ' + BurrCount + ' | 凹陷点数: ' + DentCount + ' | 最大连续异常: ' + MaxConsecAbnormal + '/' + ReqConsec, '最大毛刺: ' + MaxBurrDisp$'.3f' + UnitStr + ' | 最大凹陷: ' + MaxDentDisp$'.3f' + UnitStr]</l>
-<l>if (HasOverall)</l>
-<l>    MsgLines := [MsgLines, '整体距离: ' + OvDistStr + ' | 超边=' + OverEdgeStr + ' | 漏铜=' + CopperLeakStr]</l>
-<l>endif</l>
-<l>if (HasAngleDelta)</l>
-<l>    MsgLines := [MsgLines, '角差: ' + AngleDeltaDeg$'.3f' + ' deg']</l>
-<l>endif</l>
-<l>dev_disp_text (MsgLines, 'window', 12, 12, StatusColor, [], [])</l>
 <c></c>
 <c>* 释放模板句柄</c>
 <l>if (ModelID != -1)</l>

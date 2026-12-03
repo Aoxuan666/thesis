@@ -1,0 +1,53 @@
+# 01  服务描述与启动依赖
+# systemd 单元元数据与网络依赖。
+# systemd 服务依赖与描述段。network-online.target 只表示启动排序/依赖，不保证互联网、Broker 或串口已就绪。
+[Unit]
+# 服务名称说明。
+# systemctl status 中显示的服务描述，不是 Python 模块名。
+Description=Poultry RS485 Gateway
+# 请求网络在线目标；并不保证远程 Broker 一定可用。
+# 弱依赖，启动服务时请求网络在线目标；不保证该目标失败就停止本服务。
+Wants=network-online.target
+# 在网络在线目标之后启动服务。
+# 启动顺序约束，需与 Wants 配合理解。
+After=network-online.target
+
+# 02  进程运行与退出管理
+# 进程运行配置。
+# 进程管理段，定义解释器、用户、目录、重启及停止方式。
+[Service]
+# 主进程以前台进程方式运行。
+# 以 ExecStart 前台进程作为主进程，不需要程序自行 fork 成后台服务。
+Type=simple
+# 以 pi 用户运行，需确保串口/GPIO 权限已配置。
+# 运行身份必须存在且拥有串口/GPIO及项目日志权限，不能仅通过 SSH 登录成功推断权限齐全。
+User=pi
+# 进程主组为 pi。
+# 主用户组，不自动替代 dialout 等附加组权限。
+Group=pi
+# 原始基线部署路径；迁移到其他目录时必须同步调整。
+# 相对路径 config.yaml、device_map.yaml、logs 均从此工作目录解析。
+WorkingDirectory=/home/pi/poultry-rs485-gateway
+# 原始基线使用系统 Python；若采用 venv 必须改为 venv 解释器。
+# -u 使 Python 输出尽量不缓冲，便于 journalctl 查看；使用虚拟环境时解释器路径必须与依赖安装位置一致，此处保持原值。
+ExecStart=/usr/bin/python3 -u /home/pi/poultry-rs485-gateway/main.py
+# 进程退出后由 systemd 按策略重启。
+# 正常或异常退出通常都会重启，但 systemctl stop 等主动停止不按普通退出重启处理。
+Restart=always
+# 重启等待时间，单位秒。
+# 重启间隔5秒；不是 MQTT 重连周期。
+RestartSec=5
+# 停止等待上限，单位秒。
+# 等待停止的上限20秒，超时后 systemd 可能强制终止；不表示设备已安全停止。
+TimeoutStopSec=20
+# 原始服务配置使用 SIGTERM；是否与程序清理路径完全匹配需现场停止测试。
+# SIGTERM 不同于 Ctrl+C 的 SIGINT；原 main.py 主要捕获 KeyboardInterrupt，不能未经测试就声称停止会完成所有清理。
+KillSignal=SIGTERM
+
+# 03  开机启动关系
+# 开机启动安装目标。
+# enable 时使用安装段建立开机启动关系，enable 本身不等于立即启动（--now 才同时启动）。
+[Install]
+# 将服务挂接到常规多用户启动目标。
+# 挂接到多用户启动目标，服务实际运行还依赖配置、权限和现场硬件状态。
+WantedBy=multi-user.target

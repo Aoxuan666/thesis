@@ -1,0 +1,145 @@
+# 01  运行模式与硬件授权
+# 运行模式与真实硬件授权。dry_run=false 且 allow_real_control=true 时，程序允许进入真实控制路径。
+# 配置由 config_loader 加载。以下是正式运行值，不是示例值；
+runtime:
+  # 正式运行基线为 false；修改该值会改变执行模式，部署时不得随意调整。
+  # false 表示不是执行器模拟模式；传感器轮询是否访问硬件由自身实现决定。
+  dry_run: false
+  # 真实控制授权开关；与 dry_run 共同决定是否允许真实硬件输出。
+  # 允许真实执行器输出；与 dry_run=false 组合可能实际驱动设备，启动前须确认现场安全。
+  allow_real_control: true
+
+# 02  MQTT 网络连接
+# 远程 MQTT Broker 连接参数、状态主题、客户端身份和网络保活配置。
+# 树莓派作为 MQTT 客户端连接 Broker，主程序订阅控制主题，发布状态及环境数据。
+mqtt:
+  # Broker 地址，不是树莓派自身 SSH 地址；网络可达性须现场验证。
+  host: '203.176.92.165'
+  # MQTT TCP 端口；该配置本身没有声明 TLS 加密，勿将其解释为加密连接。
+  port: 1883
+  # 执行回执发布主题，和控制下行及环境遥测主题用途不同。
+  status_topic: 'poultry/status/relay'
+  # 客户端标识；同一 Broker 上同时运行相同 Client ID 的客户端可能互相挤下线。
+  client_id: 'poultry-rs485-gateway'
+  # 网络保活时间（秒），并非传感器采集周期。
+  keepalive: 60
+  # 控制主题订阅使用 QoS 1，允许至少一次交付，可能重复；状态发布不一定使用这一值。
+  qos: 1
+
+# 03  业务身份标识
+# 业务侧鸡舍与终端身份，用于主题模板展开和遥测标识。
+# 业务标识用于主题展开及遥测封套，不是硬件从站号或 IP 地址。
+device_identity:
+  # 鸡舍业务 ID，保留引号使其作为字符串处理。
+  house_id: '120101000700402'
+  # 项目终端标识，用于区分目标网关。
+  target_imei: 'Y1900B01'
+
+# 04  上行和下行主题模板
+# 主题模板中的占位符由 config_loader.py 使用 device_identity 展开。
+# 花括号是 Python format 占位符，config_loader 用业务标识展开为实际主题。
+topics:
+  # 云端下行；树莓派连接成功后订阅展开后的主题。
+  control_command: 'control/{house_id}/{target_imei}/command'
+  # 树莓派上行；Y1900BPoller 发布环境遥测。
+  environment_telemetry: 'telemetry/{house_id}/{target_imei}/environment'
+
+# 05  传感器轮询周期
+# Y1900B 传感器轮询周期，单位为秒。
+sensor_polling:
+  # 每轮采集目标周期5秒；串口耗时较长时实际采集周期可能更长。
+  interval_s: 5
+
+# 06  高温风机保护
+# 本地高温风机保护参数；达到触发条件后由本地状态机接管风机计划。
+# 高温保护使用各有效测点，不是平均温度；启用后可覆盖云端风机指令。
+temperature_guard:
+  enabled: true
+  # 任一有效测点达到65℃立即触发。
+  critical_any_sensor_c: 65
+  # 至少两个有效测点达到50℃触发。
+  high_two_sensors_c: 50
+  # 所有预期启用测点在线且不高于35℃，才计入释放确认。
+  normal_release_c: 35
+  # 高温连续2轮满足释放条件才安排风机目标0%，成功后解除接管。
+  release_confirm_samples: 2
+  # 高温保护目标为100%，加载器要求固定此值。
+  fan_speed_pct: 100
+
+# 07  低温加热保护
+# 本地低温加热保护参数；该逻辑管理 heater_01，最长通电和传感器失联处理均由状态机执行。
+# 低温保护独立接管 heater_01（Y1），实际负载以映射及接线为准。
+cold_guard:
+  enabled: true
+  # 任一有效测点不高于13℃可计入触发轮次。
+  trigger_c: 13
+  # 当前所有有效测点不低于15℃可计入释放轮次。
+  release_c: 15
+  # 连续2轮低温触发；单位不是秒。
+  trigger_confirm_samples: 2
+  # 连续3轮达到释放温度可解除保护/清除锁存。
+  release_confirm_samples: 3
+  # 软件记录的最长接管时间300秒；由遥测回调检查，不是硬件强制断电定时器。
+  max_on_seconds: 300
+  # 所有有效测点丢失后按采集轮次检查5秒宽限，触发OFF请求与锁存。
+  sensor_loss_grace_s: 5
+
+# 三条独立 RS485 总线参数。设备路径和串口格式必须与现场 USB 转换器及从站一致。
+# 三条 USB-RS485 总线独立配置；ttyUSB 序号可能随插拔顺序改变，必须核对实际设备。
+rs485_buses:
+  # DS2 伺服总线：项目配置使用 19200 baud、8E1。
+  # DS2 从站共享此总线，19200、8E1；E 表示偶校验。
+  ds2:
+    # Linux 串口设备路径；是 USB 转换器的设备节点，不是 MQTT 网络端口。
+    port: '/dev/ttyUSB0'
+    baudrate: 19200
+    bytesize: 8
+    parity: 'E'
+    stopbits: 1
+    # 串口读取超时秒数；不等同于整个控制任务的最长时间。
+    timeout: 1
+
+  # Y1900B 传感器总线：项目配置使用 9600 baud、8N1。
+  # 温湿度传感器总线，9600、8N1；N 表示无校验。
+  sensors:
+    # Linux 串口设备路径；是 USB 转换器的设备节点，不是 MQTT 网络端口。
+    port: '/dev/ttyUSB1'
+    baudrate: 9600
+    bytesize: 8
+    parity: 'N'
+    stopbits: 1
+    # 串口读取超时秒数；不等同于整个控制任务的最长时间。
+    timeout: 1
+
+  # RS485 继电器总线：项目驱动固定校验 38400 baud、8N1。
+  # 继电器总线，38400、8N1；relay_controller 固定校验这些参数。
+  relay:
+    # Linux 串口设备路径；是 USB 转换器的设备节点，不是 MQTT 网络端口。
+    port: '/dev/ttyUSB2'
+    baudrate: 38400
+    bytesize: 8
+    parity: 'N'
+    stopbits: 1
+    # 串口读取超时秒数；不等同于整个控制任务的最长时间。
+    timeout: 1
+
+# 08  通用安全参数
+# 通用安全配置；当前 window_max_run_time_s 由配置加载，但 safety.check_timeout 仍是预留实现。
+safety:
+  # 旧式小窗运行超时配置，safety.check_timeout 尚未实现判断，不能依靠它确保停机。
+  window_max_run_time_s: 20
+
+# 09  日志记录
+# 控制台及滚动文件日志参数；日志目录可由主程序自动创建。
+# main.setup_logger 使用以下参数建立控制台和滚动文件日志。
+log:
+  # 相对工作目录下的日志目录。
+  dir: 'logs'
+  # 当前日志文件名，配合轮转产生历史文件。
+  file: 'gateway.log'
+  # INFO 记录常规运行、警告和错误，通常不输出 DEBUG。
+  level: 'INFO'
+  # 单个日志文件轮转阈值2097152字节（2 MiB）。
+  max_bytes: 2097152
+  # 轮转保留最多5个备份文件，不含当前日志。
+  backup_count: 5

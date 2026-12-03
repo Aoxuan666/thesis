@@ -1,0 +1,203 @@
+# 01  执行器逻辑名称与硬件点位
+# 执行器逻辑设备映射。云端设备名先转换为这里定义的内部设备名，再由执行层访问硬件。
+# 内部逻辑名是云端策略翻译后的索引；config_loader 将 DS2 与普通执行器拆成两个字典。
+actuators:
+  # 风机组 1：BCM GPIO 18 输出 PWM，GPIO 17 为 TACH 配置，电源由对应 relay 点位控制。
+  # 第一组风机：PWM GPIO18，TACH GPIO17，供电继电器为 Y4。
+  fan_group_01:
+    type: pwm_fan_group
+    # GPIO 编号用于 lgpio 输出，不是排针物理序号。
+    pwm_gpio: 18
+    # 转速反馈引脚配置；当前 fan_controller 未读取该引脚，不能当作实测闭环调速。
+    tach_gpio: 17
+    # 引用同一 actuators 字典内的供电继电器点位，PWM 与供电分别控制。
+    power_device: fan_group_01_power
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 风机组 2：BCM GPIO 13 输出 PWM，GPIO 27 为 TACH 配置。
+  # 第二组风机：PWM GPIO13，TACH GPIO27，供电继电器为 Y5。
+  fan_group_02:
+    type: pwm_fan_group
+    # GPIO 编号用于 lgpio 输出，不是排针物理序号。
+    pwm_gpio: 13
+    # 转速反馈引脚配置；当前 fan_controller 未读取该引脚，不能当作实测闭环调速。
+    tach_gpio: 27
+    # 引用同一 actuators 字典内的供电继电器点位，PWM 与供电分别控制。
+    power_device: fan_group_02_power
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 风机组 3：BCM GPIO 12 输出 PWM，GPIO 22 为 TACH 配置。
+  # 第三组风机：PWM GPIO12，TACH GPIO22，供电继电器为 Y6。
+  fan_group_03:
+    type: pwm_fan_group
+    # GPIO 编号用于 lgpio 输出，不是排针物理序号。
+    pwm_gpio: 12
+    # 转速反馈引脚配置；当前 fan_controller 未读取该引脚，不能当作实测闭环调速。
+    tach_gpio: 22
+    # 引用同一 actuators 字典内的供电继电器点位，PWM 与供电分别控制。
+    power_device: fan_group_03_power
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 加热器逻辑设备名映射到 RS485 继电器 Y1；physical_device 当前配置为 big_pump_01。
+  # 云端 heating 与本地低温保护均使用此逻辑名；基线 physical_device=big_pump_01，实际负载须按最新接线确认。
+  heater_01:
+    type: relay
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: relay
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 继电器板通道从Y1开始，底层寄存器地址从0开始；逻辑通道不代表树莓派GPIO。
+    channel: Y1
+    # 物理负载描述字段，不自行决定继电器动作；实际接线决定负载。
+    physical_device: big_pump_01
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 湿帘泵逻辑设备映射到继电器 Y2。
+  # Y2 湿帘回路，两类云端水泵请求在 V2 适配层合并到该点位。
+  wetpad_01:
+    type: relay
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: relay
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 继电器板通道从Y1开始，底层寄存器地址从0开始；逻辑通道不代表树莓派GPIO。
+    channel: Y2
+    # 物理负载描述字段，不自行决定继电器动作；实际接线决定负载。
+    physical_device: wetpad_pumps_01
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 挡板 DS2 逻辑点位，从站地址 1；角度与位置端点来自本基线机械标定。
+  # 挡板伺服，从站1；业务角度由标定端点换算为位置。
+  baffle_01:
+    type: ds2
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: ds2
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+    # DS2 位置模式速度5000指令单位/秒，并非5000rpm。
+    move_speed: 5000
+    # 机构角度与驱动器反馈位置之间的两点线性标定；未经实测不得改值。
+    calibration:
+      # 机构逻辑闭合角0°。
+      min_angle_deg: 0
+      # 机构逻辑开启角90°。
+      max_angle_deg: 90
+      # 闭合端对应的驱动器位置反馈值，单位为位置指令单位。
+      position_at_0_deg: 224234
+      # 开启端对应的位置反馈值；本基线随角度增大而下降，软件可处理负增量。
+      position_at_90_deg: 204234
+  # 小窗 DS2 逻辑点位，从站地址 2；角度与位置端点来自本基线机械标定。
+  # 小窗伺服，从站2；与挡板共享 DS2 总线但地址不同。
+  window_01:
+    type: ds2
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: ds2
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 2
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+    # DS2 位置模式速度5000指令单位/秒，并非5000rpm。
+    move_speed: 5000
+    # 机构角度与驱动器反馈位置之间的两点线性标定；未经实测不得改值。
+    calibration:
+      # 机构逻辑闭合角0°。
+      min_angle_deg: 0
+      # 机构逻辑开启角90°。
+      max_angle_deg: 90
+      # 闭合端对应的驱动器位置反馈值，单位为位置指令单位。
+      position_at_0_deg: 7500
+      # 开启端对应的位置反馈值；本基线随角度增大而下降，软件可处理负增量。
+      position_at_90_deg: 0
+  # 灯带逻辑设备映射到继电器 Y3。
+  # 灯带逻辑设备，Y3 开关输出。
+  light_01:
+    type: relay
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: relay
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 继电器板通道从Y1开始，底层寄存器地址从0开始；逻辑通道不代表树莓派GPIO。
+    channel: Y3
+    # 物理负载描述字段，不自行决定继电器动作；实际接线决定负载。
+    physical_device: light_strip_01
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 风机组 1 电源继电器映射，供 PWM 风机执行层在设定速度前后协调使用。
+  # 风机组1供电输出，不能与 PWM 速度给定混为一谈。
+  fan_group_01_power:
+    type: relay
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: relay
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 继电器板通道从Y1开始，底层寄存器地址从0开始；逻辑通道不代表树莓派GPIO。
+    channel: Y4
+    # 物理负载描述字段，不自行决定继电器动作；实际接线决定负载。
+    physical_device: fan_group_01_power
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 风机组 2 电源继电器映射。
+  # 风机组2供电输出。
+  fan_group_02_power:
+    type: relay
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: relay
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 继电器板通道从Y1开始，底层寄存器地址从0开始；逻辑通道不代表树莓派GPIO。
+    channel: Y5
+    # 物理负载描述字段，不自行决定继电器动作；实际接线决定负载。
+    physical_device: fan_group_02_power
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # 风机组 3 电源继电器映射。
+  # 风机组3供电输出。
+  fan_group_03_power:
+    type: relay
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: relay
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 继电器板通道从Y1开始，底层寄存器地址从0开始；逻辑通道不代表树莓派GPIO。
+    channel: Y6
+    # 物理负载描述字段，不自行决定继电器动作；实际接线决定负载。
+    physical_device: fan_group_03_power
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+
+# 02  温湿度传感器映射
+# 传感器点位映射；三个 Y1900B 从站共用 sensors RS485 总线。
+# 三个 Y1900B 共用温湿度传感器总线，分别以从站1、2、3寻址；此配置不会自动验证在线状态。
+sensors:
+  # Y1900B 测点 1，从站地址 1。
+  # 第一测点，遥测 device 字段使用该逻辑名。
+  y1900b_01:
+    type: y1900b
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: sensors
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 1
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # Y1900B 测点 2，从站地址 2。
+  # 第二测点，地址2。
+  y1900b_02:
+    type: y1900b
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: sensors
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 2
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true
+  # Y1900B 测点 3，从站地址 3。
+  # 第三测点，地址3。
+  y1900b_03:
+    type: y1900b
+    # 引用 config.yaml 中 rs485_buses 的键名，决定串口及通信格式。
+    bus: sensors
+    # Modbus 从站号；不同总线可以重复使用同一地址，同一总线的设备须正确寻址。
+    slave_id: 3
+    # 启用标记；执行器分派和保护测点筛选会使用它，但并非所有底层调用都重复验证。
+    enabled: true

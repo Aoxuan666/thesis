@@ -1,0 +1,5 @@
+# Debian / Raspberry Pi OS 系统级 Python 与接口包，由 apt 安装。
+# pyserial 提供 serial 模块；python3-lgpio 提供树莓派 GPIO 控制接口。
+python3-pip
+python3-serial
+python3-lgpio

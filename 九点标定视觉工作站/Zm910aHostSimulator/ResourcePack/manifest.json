@@ -1,0 +1,784 @@
+{
+  "generatedAtUtc": "2026-12-04T09:08:30Z",
+  "protocolVersion": "1.1",
+  "camera": {
+    "width": 1280,
+    "height": 960,
+    "referenceColumn": 640,
+    "referenceRow": 480,
+    "stageToPixel": [
+      2.85,
+      0.12,
+      -0.1,
+      2.84
+    ],
+    "resolutionXMmPerPx": 0.350661,
+    "resolutionYMmPerPx": 0.351799,
+    "rotationDirectionMultiplier": -1
+  },
+  "recommendedTemplates": {
+    "calibrationTemplateRoi": {
+      "centerColumn": 640,
+      "centerRow": 480,
+      "halfWidth": 76,
+      "halfHeight": 64
+    },
+    "positioningTemplateRoi": {
+      "centerColumn": 310,
+      "centerRow": 290,
+      "halfWidth": 132,
+      "halfHeight": 102
+    },
+    "detectionRoiOnBoard1": {
+      "centerColumn": 310,
+      "centerRow": 296,
+      "halfWidth": 74,
+      "halfHeight": 46,
+      "phiDegrees": 0
+    }
+  },
+  "leftNozzle": {
+    "nozzle": "Left",
+    "axisR": "R1",
+    "originX": 650,
+    "originY": 210,
+    "originR": 0,
+    "stepX": 70,
+    "stepY": 70,
+    "stepR": 15,
+    "rotationCenterImageColumn": 604,
+    "rotationCenterImageRow": 502,
+    "teachMachineX": 542.195,
+    "teachMachineY": 136.127,
+    "teachMachineR": 0,
+    "teachImageColumn": 310,
+    "teachImageRow": 290,
+    "teachImageAngleDegrees": 0,
+    "templateReferencePath": "01_Calibration_Left_R1/cal_L_00_template_ref.png",
+    "points": [
+      {
+        "pointNumber": 1,
+        "kind": "translation",
+        "tag": "P1",
+        "sharedOrigin": false,
+        "offsetX": -70,
+        "offsetY": -70,
+        "offsetR": 0,
+        "machineX": 580,
+        "machineY": 140,
+        "machineR": 0,
+        "imageColumn": 432.1,
+        "imageRow": 288.2,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_01_T1.png"
+      },
+      {
+        "pointNumber": 2,
+        "kind": "translation",
+        "tag": "P2",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": -70,
+        "offsetR": 0,
+        "machineX": 650,
+        "machineY": 140,
+        "machineR": 0,
+        "imageColumn": 631.6,
+        "imageRow": 281.2,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_02_T2.png"
+      },
+      {
+        "pointNumber": 3,
+        "kind": "translation",
+        "tag": "P3",
+        "sharedOrigin": false,
+        "offsetX": 70,
+        "offsetY": -70,
+        "offsetR": 0,
+        "machineX": 720,
+        "machineY": 140,
+        "machineR": 0,
+        "imageColumn": 831.1,
+        "imageRow": 274.2,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_03_T3.png"
+      },
+      {
+        "pointNumber": 4,
+        "kind": "translation",
+        "tag": "P4",
+        "sharedOrigin": false,
+        "offsetX": 70,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 720,
+        "machineY": 210,
+        "machineR": 0,
+        "imageColumn": 839.5,
+        "imageRow": 473,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_04_T4.png"
+      },
+      {
+        "pointNumber": 5,
+        "kind": "translation",
+        "tag": "P5",
+        "sharedOrigin": true,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 650,
+        "machineY": 210,
+        "machineR": 0,
+        "imageColumn": 640,
+        "imageRow": 480,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_05_T5.png"
+      },
+      {
+        "pointNumber": 6,
+        "kind": "translation",
+        "tag": "P6",
+        "sharedOrigin": false,
+        "offsetX": -70,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 580,
+        "machineY": 210,
+        "machineR": 0,
+        "imageColumn": 440.5,
+        "imageRow": 487,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_06_T6.png"
+      },
+      {
+        "pointNumber": 7,
+        "kind": "translation",
+        "tag": "P7",
+        "sharedOrigin": false,
+        "offsetX": -70,
+        "offsetY": 70,
+        "offsetR": 0,
+        "machineX": 580,
+        "machineY": 280,
+        "machineR": 0,
+        "imageColumn": 448.9,
+        "imageRow": 685.8,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_07_T7.png"
+      },
+      {
+        "pointNumber": 8,
+        "kind": "translation",
+        "tag": "P8",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 70,
+        "offsetR": 0,
+        "machineX": 650,
+        "machineY": 280,
+        "machineR": 0,
+        "imageColumn": 648.4,
+        "imageRow": 678.8,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_08_T8.png"
+      },
+      {
+        "pointNumber": 9,
+        "kind": "translation",
+        "tag": "P9",
+        "sharedOrigin": false,
+        "offsetX": 70,
+        "offsetY": 70,
+        "offsetR": 0,
+        "machineX": 720,
+        "machineY": 280,
+        "machineR": 0,
+        "imageColumn": 847.9,
+        "imageRow": 671.8,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_09_T9.png"
+      },
+      {
+        "pointNumber": 10,
+        "kind": "rotation",
+        "tag": "R1",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": -30,
+        "machineX": 650,
+        "machineY": 210,
+        "machineR": -30,
+        "imageColumn": 624.177,
+        "imageRow": 464.947,
+        "imageAngleDegrees": 30,
+        "path": "01_Calibration_Left_R1/cal_L_10_R1.png"
+      },
+      {
+        "pointNumber": 11,
+        "kind": "rotation",
+        "tag": "R2",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": -15,
+        "machineX": 650,
+        "machineY": 210,
+        "machineR": -15,
+        "imageColumn": 633.079,
+        "imageRow": 471.432,
+        "imageAngleDegrees": 15,
+        "path": "01_Calibration_Left_R1/cal_L_11_R2.png"
+      },
+      {
+        "pointNumber": 12,
+        "kind": "rotation",
+        "tag": "R3",
+        "sharedOrigin": true,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 650,
+        "machineY": 210,
+        "machineR": 0,
+        "imageColumn": 640,
+        "imageRow": 480,
+        "imageAngleDegrees": 0,
+        "path": "01_Calibration_Left_R1/cal_L_12_R3.png"
+      },
+      {
+        "pointNumber": 13,
+        "kind": "rotation",
+        "tag": "R4",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 15,
+        "machineX": 650,
+        "machineY": 210,
+        "machineR": 15,
+        "imageColumn": 644.467,
+        "imageRow": 490.067,
+        "imageAngleDegrees": -15,
+        "path": "01_Calibration_Left_R1/cal_L_13_R4.png"
+      },
+      {
+        "pointNumber": 14,
+        "kind": "rotation",
+        "tag": "R5",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 30,
+        "machineX": 650,
+        "machineY": 210,
+        "machineR": 30,
+        "imageColumn": 646.177,
+        "imageRow": 500.947,
+        "imageAngleDegrees": -30,
+        "path": "01_Calibration_Left_R1/cal_L_14_R5.png"
+      }
+    ]
+  },
+  "rightNozzle": {
+    "nozzle": "Right",
+    "axisR": "R2",
+    "originX": 581.5,
+    "originY": 210.4,
+    "originR": 0,
+    "stepX": 70,
+    "stepY": 70,
+    "stepR": 15,
+    "rotationCenterImageColumn": 668,
+    "rotationCenterImageRow": 456,
+    "teachMachineX": 473.695,
+    "teachMachineY": 136.527,
+    "teachMachineR": 0,
+    "teachImageColumn": 310,
+    "teachImageRow": 290,
+    "teachImageAngleDegrees": 0,
+    "templateReferencePath": "02_Calibration_Right_R2/cal_R_00_template_ref.png",
+    "points": [
+      {
+        "pointNumber": 1,
+        "kind": "translation",
+        "tag": "P1",
+        "sharedOrigin": false,
+        "offsetX": -70,
+        "offsetY": -70,
+        "offsetR": 0,
+        "machineX": 511.5,
+        "machineY": 140.4,
+        "machineR": 0,
+        "imageColumn": 432.1,
+        "imageRow": 288.2,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_01_T1.png"
+      },
+      {
+        "pointNumber": 2,
+        "kind": "translation",
+        "tag": "P2",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": -70,
+        "offsetR": 0,
+        "machineX": 581.5,
+        "machineY": 140.4,
+        "machineR": 0,
+        "imageColumn": 631.6,
+        "imageRow": 281.2,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_02_T2.png"
+      },
+      {
+        "pointNumber": 3,
+        "kind": "translation",
+        "tag": "P3",
+        "sharedOrigin": false,
+        "offsetX": 70,
+        "offsetY": -70,
+        "offsetR": 0,
+        "machineX": 651.5,
+        "machineY": 140.4,
+        "machineR": 0,
+        "imageColumn": 831.1,
+        "imageRow": 274.2,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_03_T3.png"
+      },
+      {
+        "pointNumber": 4,
+        "kind": "translation",
+        "tag": "P4",
+        "sharedOrigin": false,
+        "offsetX": 70,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 651.5,
+        "machineY": 210.4,
+        "machineR": 0,
+        "imageColumn": 839.5,
+        "imageRow": 473,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_04_T4.png"
+      },
+      {
+        "pointNumber": 5,
+        "kind": "translation",
+        "tag": "P5",
+        "sharedOrigin": true,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 581.5,
+        "machineY": 210.4,
+        "machineR": 0,
+        "imageColumn": 640,
+        "imageRow": 480,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_05_T5.png"
+      },
+      {
+        "pointNumber": 6,
+        "kind": "translation",
+        "tag": "P6",
+        "sharedOrigin": false,
+        "offsetX": -70,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 511.5,
+        "machineY": 210.4,
+        "machineR": 0,
+        "imageColumn": 440.5,
+        "imageRow": 487,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_06_T6.png"
+      },
+      {
+        "pointNumber": 7,
+        "kind": "translation",
+        "tag": "P7",
+        "sharedOrigin": false,
+        "offsetX": -70,
+        "offsetY": 70,
+        "offsetR": 0,
+        "machineX": 511.5,
+        "machineY": 280.4,
+        "machineR": 0,
+        "imageColumn": 448.9,
+        "imageRow": 685.8,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_07_T7.png"
+      },
+      {
+        "pointNumber": 8,
+        "kind": "translation",
+        "tag": "P8",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 70,
+        "offsetR": 0,
+        "machineX": 581.5,
+        "machineY": 280.4,
+        "machineR": 0,
+        "imageColumn": 648.4,
+        "imageRow": 678.8,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_08_T8.png"
+      },
+      {
+        "pointNumber": 9,
+        "kind": "translation",
+        "tag": "P9",
+        "sharedOrigin": false,
+        "offsetX": 70,
+        "offsetY": 70,
+        "offsetR": 0,
+        "machineX": 651.5,
+        "machineY": 280.4,
+        "machineR": 0,
+        "imageColumn": 847.9,
+        "imageRow": 671.8,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_09_T9.png"
+      },
+      {
+        "pointNumber": 10,
+        "kind": "rotation",
+        "tag": "R1",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": -30,
+        "machineX": 581.5,
+        "machineY": 210.4,
+        "machineR": -30,
+        "imageColumn": 655.751,
+        "imageRow": 490.785,
+        "imageAngleDegrees": 30,
+        "path": "02_Calibration_Right_R2/cal_R_10_R1.png"
+      },
+      {
+        "pointNumber": 11,
+        "kind": "rotation",
+        "tag": "R2",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": -15,
+        "machineX": 581.5,
+        "machineY": 210.4,
+        "machineR": -15,
+        "imageColumn": 647.166,
+        "imageRow": 486.429,
+        "imageAngleDegrees": 15,
+        "path": "02_Calibration_Right_R2/cal_R_11_R2.png"
+      },
+      {
+        "pointNumber": 12,
+        "kind": "rotation",
+        "tag": "R3",
+        "sharedOrigin": true,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 0,
+        "machineX": 581.5,
+        "machineY": 210.4,
+        "machineR": 0,
+        "imageColumn": 640,
+        "imageRow": 480,
+        "imageAngleDegrees": 0,
+        "path": "02_Calibration_Right_R2/cal_R_12_R3.png"
+      },
+      {
+        "pointNumber": 13,
+        "kind": "rotation",
+        "tag": "R4",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 15,
+        "machineX": 581.5,
+        "machineY": 210.4,
+        "machineR": 15,
+        "imageColumn": 634.742,
+        "imageRow": 471.935,
+        "imageAngleDegrees": -15,
+        "path": "02_Calibration_Right_R2/cal_R_13_R4.png"
+      },
+      {
+        "pointNumber": 14,
+        "kind": "rotation",
+        "tag": "R5",
+        "sharedOrigin": false,
+        "offsetX": 0,
+        "offsetY": 0,
+        "offsetR": 30,
+        "machineX": 581.5,
+        "machineY": 210.4,
+        "machineR": 30,
+        "imageColumn": 631.751,
+        "imageRow": 462.785,
+        "imageAngleDegrees": -30,
+        "path": "02_Calibration_Right_R2/cal_R_14_R5.png"
+      }
+    ]
+  },
+  "teachingImages": [
+    {
+      "key": "teach_template_ref",
+      "path": "03_Teaching/teach_00_positioning_template_ref.png",
+      "desc": "6连板定位模板与检测ROI参考图"
+    },
+    {
+      "key": "teach_left_6",
+      "path": "03_Teaching/teach_01_left_R1_6boards.png",
+      "desc": "左吸嘴R1示教图（6板）"
+    },
+    {
+      "key": "teach_right_6",
+      "path": "03_Teaching/teach_02_right_R2_6boards.png",
+      "desc": "右吸嘴R2示教图（6板）"
+    },
+    {
+      "key": "teach_left_1",
+      "path": "03_Teaching/teach_03_left_R1_single_board.png",
+      "desc": "左吸嘴R1单板示教图"
+    },
+    {
+      "key": "teach_right_1",
+      "path": "03_Teaching/teach_04_right_R2_single_board.png",
+      "desc": "右吸嘴R2单板示教图"
+    }
+  ],
+  "inspectionScenes": [
+    {
+      "key": "insp_ok_6",
+      "displayName": "生产场景1 · 6板全OK正常来料 (NONE)",
+      "path": "04_Inspection/insp_01_all_ok_6boards.png",
+      "expectedErrorCode": "NONE",
+      "expectedPass": true,
+      "expectedBoardCount": 6,
+      "actualBoardCount": 6,
+      "suggestedCurrentRLeft": 12.5,
+      "suggestedCurrentRRight": -3.2,
+      "boards": [
+        {
+          "boardIndex": 1,
+          "column": 314,
+          "row": 286,
+          "angle": -2.4,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 2,
+          "column": 636,
+          "row": 294,
+          "angle": 3.1,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 3,
+          "column": 975,
+          "row": 288,
+          "angle": -1.8,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 4,
+          "column": 305,
+          "row": 674,
+          "angle": 4.2,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 5,
+          "column": 644,
+          "row": 666,
+          "angle": -3.5,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 6,
+          "column": 966,
+          "row": 673,
+          "angle": 1.9,
+          "hasManualMark": false
+        }
+      ]
+    },
+    {
+      "key": "insp_ng_mark",
+      "displayName": "生产场景2 · 6板含人工坏板白叉 (MANUAL_MARK_FOUND)",
+      "path": "04_Inspection/insp_02_manual_mark_ng_6boards.png",
+      "expectedErrorCode": "MANUAL_MARK_FOUND",
+      "expectedPass": false,
+      "expectedBoardCount": 6,
+      "actualBoardCount": 6,
+      "suggestedCurrentRLeft": 12.5,
+      "suggestedCurrentRRight": -3.2,
+      "boards": [
+        {
+          "boardIndex": 1,
+          "column": 312,
+          "row": 291,
+          "angle": 1.5,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 2,
+          "column": 642,
+          "row": 287,
+          "angle": -2.8,
+          "hasManualMark": true
+        },
+        {
+          "boardIndex": 3,
+          "column": 968,
+          "row": 293,
+          "angle": 2.2,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 4,
+          "column": 308,
+          "row": 668,
+          "angle": -1.6,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 5,
+          "column": 638,
+          "row": 674,
+          "angle": 3.6,
+          "hasManualMark": true
+        },
+        {
+          "boardIndex": 6,
+          "column": 974,
+          "row": 669,
+          "angle": -2.1,
+          "hasManualMark": false
+        }
+      ]
+    },
+    {
+      "key": "insp_mismatch_5",
+      "displayName": "生产场景3 · 缺板5块数量不符 (BOARD_COUNT_MISMATCH)",
+      "path": "04_Inspection/insp_03_missing_board_5boards.png",
+      "expectedErrorCode": "BOARD_COUNT_MISMATCH",
+      "expectedPass": false,
+      "expectedBoardCount": 6,
+      "actualBoardCount": 5,
+      "suggestedCurrentRLeft": 12.5,
+      "suggestedCurrentRRight": -3.2,
+      "boards": [
+        {
+          "boardIndex": 1,
+          "column": 310,
+          "row": 290,
+          "angle": -1.2,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 2,
+          "column": 640,
+          "row": 292,
+          "angle": 2,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 3,
+          "column": 970,
+          "row": 289,
+          "angle": -0.8,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 4,
+          "column": 642,
+          "row": 670,
+          "angle": 1.6,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 5,
+          "column": 969,
+          "row": 672,
+          "angle": -2.5,
+          "hasManualMark": false
+        }
+      ]
+    },
+    {
+      "key": "insp_empty_0",
+      "displayName": "生产场景4 · 空皮带无来料 (NO_MATERIAL)",
+      "path": "04_Inspection/insp_04_empty_belt_0boards.png",
+      "expectedErrorCode": "NO_MATERIAL",
+      "expectedPass": true,
+      "expectedBoardCount": 6,
+      "actualBoardCount": 0,
+      "suggestedCurrentRLeft": 12.5,
+      "suggestedCurrentRRight": -3.2,
+      "boards": []
+    },
+    {
+      "key": "insp_large_angle",
+      "displayName": "生产场景5 · 6板大角度偏转 + 跨±180°连续R角验证",
+      "path": "04_Inspection/insp_05_large_angle_6boards.png",
+      "expectedErrorCode": "NONE",
+      "expectedPass": true,
+      "expectedBoardCount": 6,
+      "actualBoardCount": 6,
+      "suggestedCurrentRLeft": 175,
+      "suggestedCurrentRRight": -176,
+      "boards": [
+        {
+          "boardIndex": 1,
+          "column": 318,
+          "row": 296,
+          "angle": -18.5,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 2,
+          "column": 632,
+          "row": 284,
+          "angle": 16,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 3,
+          "column": 964,
+          "row": 295,
+          "angle": -12.5,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 4,
+          "column": 315,
+          "row": 665,
+          "angle": 21,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 5,
+          "column": 648,
+          "row": 676,
+          "angle": -22,
+          "hasManualMark": false
+        },
+        {
+          "boardIndex": 6,
+          "column": 962,
+          "row": 664,
+          "angle": 14.5,
+          "hasManualMark": false
+        }
+      ]
+    }
+  ]
+}

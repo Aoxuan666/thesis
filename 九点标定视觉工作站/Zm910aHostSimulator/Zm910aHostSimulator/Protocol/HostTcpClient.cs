@@ -2,6 +2,9 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -93,22 +96,80 @@ namespace Zm910aHostSimulator.Protocol
             ThrowIfDisposed();
             Disconnect("Reconnecting");
 
-            TcpClient client = new TcpClient();
-            client.NoDelay = true;
+            string normalizedHost = string.IsNullOrWhiteSpace(host) ? "127.0.0.1" : host.Trim();
+            IPAddress targetIp = ResolvePreferredAddress(normalizedHost);
+            int totalTimeoutMs = Math.Max(500, timeoutMs);
+            Stopwatch deadline = Stopwatch.StartNew();
+            Exception lastError = null;
+            TcpClient client = null;
 
-            Task connectTask = client.ConnectAsync(host, port);
-            Task completed = await Task.WhenAny(connectTask, Task.Delay(timeoutMs)).ConfigureAwait(false);
-            if (!ReferenceEquals(completed, connectTask))
+            while (true)
             {
-                try { client.Close(); } catch { }
-                throw new TimeoutException("连接视觉工作站超时 (" + host + ":" + port + ")。");
-            }
+                int remainingMs = totalTimeoutMs - (int)deadline.ElapsedMilliseconds;
+                if (remainingMs <= 0)
+                {
+                    if (lastError != null)
+                    {
+                        throw new TimeoutException(
+                            "连接视觉工作站超时 (" + normalizedHost + ":" + port + "): " + lastError.Message,
+                            lastError);
+                    }
+                    throw new TimeoutException("连接视觉工作站超时 (" + normalizedHost + ":" + port + ")。");
+                }
 
-            await connectTask.ConfigureAwait(false);
+                TcpClient attempt = new TcpClient(targetIp.AddressFamily);
+                try
+                {
+                    attempt.NoDelay = true;
+                    try
+                    {
+                        attempt.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+                    }
+                    catch { }
+
+                    int attemptBudgetMs = Math.Min(remainingMs, 1500);
+                    Task connectTask = attempt.ConnectAsync(targetIp, port);
+                    Task completed = await Task.WhenAny(connectTask, Task.Delay(attemptBudgetMs)).ConfigureAwait(false);
+                    if (!ReferenceEquals(completed, connectTask))
+                    {
+                        try { attempt.Close(); } catch { }
+                        lastError = new TimeoutException("单次连接尝试超时 (" + targetIp + ":" + port + ")");
+                    }
+                    else
+                    {
+                        await connectTask.ConfigureAwait(false);
+                        client = attempt;
+                        break;
+                    }
+                }
+                catch (SocketException ex)
+                {
+                    try { attempt.Close(); } catch { }
+                    lastError = ex;
+                    // 若视觉工作站刚启动尚未完成端口监听（ConnectionRefused），在总超时预算内短暂重试
+                    if (ex.SocketErrorCode != SocketError.ConnectionRefused &&
+                        ex.SocketErrorCode != SocketError.TimedOut)
+                    {
+                        throw;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try { attempt.Close(); } catch { }
+                    lastError = ex;
+                    throw;
+                }
+
+                int sleepMs = Math.Min(250, totalTimeoutMs - (int)deadline.ElapsedMilliseconds);
+                if (sleepMs > 0)
+                {
+                    await Task.Delay(sleepMs).ConfigureAwait(false);
+                }
+            }
 
             NetworkStream stream = client.GetStream();
             CancellationTokenSource cts = new CancellationTokenSource();
-            string endpoint = host + ":" + port;
+            string endpoint = normalizedHost + ":" + port;
 
             lock (_sync)
             {
@@ -119,11 +180,50 @@ namespace Zm910aHostSimulator.Protocol
                 _lastReceiveTicks = DateTime.UtcNow.Ticks;
             }
 
-            RaiseTransportLog("TCP 已连接至 " + endpoint);
+            RaiseTransportLog("TCP 已连接至 " + endpoint + " (" + targetIp + ":" + port + ")");
             RaiseConnectionChanged(true, endpoint, "Connected");
 
             _ = Task.Run(() => ReceiveLoopAsync(client, stream, endpoint, cts.Token));
             _ = Task.Run(() => WatchdogLoopAsync(client, endpoint, cts.Token));
+        }
+
+        /// <summary>无侵入检测本机指定 TCP 端口是否已处于监听状态（不发起试探连接，不会顶掉单客户端连接）。</summary>
+        public static bool IsLocalPortListening(int port)
+        {
+            try
+            {
+                IPEndPoint[] listeners = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
+                return listeners != null && listeners.Any(ep => ep != null && ep.Port == port);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static IPAddress ResolvePreferredAddress(string host)
+        {
+            if (string.IsNullOrWhiteSpace(host) ||
+                string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return IPAddress.Loopback;
+            }
+
+            IPAddress parsed;
+            if (IPAddress.TryParse(host, out parsed))
+            {
+                return parsed;
+            }
+
+            IPAddress[] addresses = Dns.GetHostAddresses(host);
+            IPAddress ipv4 = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+            if (ipv4 != null) return ipv4;
+            IPAddress first = addresses.FirstOrDefault();
+            if (first == null)
+            {
+                throw new ArgumentException("无法解析视觉工作站主机地址: " + host, nameof(host));
+            }
+            return first;
         }
 
         public void Disconnect(string reason = "Disconnected by operator")

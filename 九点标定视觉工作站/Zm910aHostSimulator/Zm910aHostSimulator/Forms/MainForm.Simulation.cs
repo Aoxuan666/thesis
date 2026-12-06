@@ -77,10 +77,31 @@ namespace Zm910aHostSimulator.Forms
             envelope.Data["simImageLabel"] = effective.DisplayName ?? effective.Key ?? string.Empty;
         }
 
-        private void LaunchLocalSimulationStation()
+        private async Task LaunchAndConnectSimulationStationAsync()
         {
+            if (_btnLaunchStation == null) return;
+            string originalText = _btnLaunchStation.Text;
+            _btnLaunchStation.Enabled = false;
             try
             {
+                _txtHostIp.Text = "127.0.0.1";
+                _nudPort.Value = 9100;
+
+                if (HostTcpClient.IsLocalPortListening(9100))
+                {
+                    AddSystemLog("检测到本机 9100 端口已有视觉工作站正在监听，直接连接（避免重复启动冲突）...");
+                    if (_tcpClient.IsConnected && string.Equals(_tcpClient.RemoteEndpoint, "127.0.0.1:9100", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await SendHelloAsync();
+                        if (!_heartbeatTimer.Enabled) StartAutoHeartbeat(sendImmediate: false);
+                    }
+                    else
+                    {
+                        await ConnectToVisionAsync(showErrorDialog: true);
+                    }
+                    return;
+                }
+
                 string exePath = ResolveSimulationStationExePath();
                 if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
                 {
@@ -99,13 +120,40 @@ namespace Zm910aHostSimulator.Forms
                     UseShellExecute = true
                 };
                 Process.Start(psi);
-                _txtHostIp.Text = "127.0.0.1";
-                _nudPort.Value = 9100;
-                AddSystemLog("已启动论文仿真版视觉工作站：" + exePath + "（默认监听 127.0.0.1:9100）");
+                AddSystemLog("正在启动论文仿真版视觉工作站：" + exePath + "，等待 127.0.0.1:9100 监听就绪...");
+
+                _btnLaunchStation.Text = "等待 9100 监听中...";
+                Stopwatch sw = Stopwatch.StartNew();
+                bool ready = false;
+                while (sw.ElapsedMilliseconds < 15000)
+                {
+                    if (HostTcpClient.IsLocalPortListening(9100))
+                    {
+                        ready = true;
+                        break;
+                    }
+                    await Task.Delay(250);
+                }
+
+                if (!ready)
+                {
+                    AddErrorLog("等待 15 秒后 9100 端口仍未开始监听，请查看视觉工作站界面日志或手动点击「1. 连接视觉端」。");
+                    return;
+                }
+
+                // 稍等 150ms 让服务端完成首帧初始化，随后自动建连 + 握手 + 开启 2s 心跳
+                await Task.Delay(150);
+                AddSystemLog("检测到视觉工作站 127.0.0.1:9100 已监听（耗时 " + sw.ElapsedMilliseconds + "ms），自动建立 TCP 连接与握手...");
+                await ConnectToVisionAsync(showErrorDialog: true);
             }
             catch (Exception ex)
             {
-                AddErrorLog("启动本地视觉工作站失败: " + ex.Message);
+                AddErrorLog("启动并连接本地视觉工作站失败: " + ex.Message);
+            }
+            finally
+            {
+                _btnLaunchStation.Text = originalText;
+                _btnLaunchStation.Enabled = true;
             }
         }
 
@@ -116,6 +164,7 @@ namespace Zm910aHostSimulator.Forms
             if (!string.IsNullOrWhiteSpace(baseDir)) roots.Add(baseDir);
             if (!string.IsNullOrWhiteSpace(_feedBridge.ResourcePackRoot)) roots.Add(_feedBridge.ResourcePackRoot);
 
+            List<string> found = new List<string>();
             foreach (string start in roots)
             {
                 string cur = start;
@@ -125,11 +174,17 @@ namespace Zm910aHostSimulator.Forms
                     {
                         Path.Combine(cur, "NinePointRotationCalibration_Sim", "src", "NinePointRotationCalibration.Station", "bin", "Release", "NinePointRotationCalibration.Station.exe"),
                         Path.Combine(cur, "NinePointRotationCalibration_Sim", "src", "NinePointRotationCalibration.Station", "bin", "Debug", "NinePointRotationCalibration.Station.exe"),
+                        Path.Combine(cur, "NinePointRotationCalibration_Sim", "src", "NinePointRotationCalibration.Station", "bin", "x64", "Release", "NinePointRotationCalibration.Station.exe"),
+                        Path.Combine(cur, "NinePointRotationCalibration_Sim", "src", "NinePointRotationCalibration.Station", "bin", "x64", "Debug", "NinePointRotationCalibration.Station.exe"),
                         Path.Combine(cur, "NinePointRotationCalibration.Station.exe")
                     };
                     foreach (string c in candidates)
                     {
-                        if (File.Exists(c)) return Path.GetFullPath(c);
+                        if (File.Exists(c))
+                        {
+                            string full = Path.GetFullPath(c);
+                            if (!found.Contains(full, StringComparer.OrdinalIgnoreCase)) found.Add(full);
+                        }
                     }
                     DirectoryInfo parent = Directory.GetParent(cur.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                     if (parent == null) break;
@@ -137,7 +192,10 @@ namespace Zm910aHostSimulator.Forms
                 }
             }
 
-            return null;
+            if (found.Count == 0) return null;
+            return found
+                .OrderByDescending(p => File.GetLastWriteTimeUtc(p))
+                .First();
         }
 
         private async Task SendSimBootstrapAsync(string action)

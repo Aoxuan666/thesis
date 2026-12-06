@@ -453,7 +453,7 @@ namespace NinePointRotationCalibration.Station.Services
             try
             {
                 await ConnectConfiguredCameraAsync(cancellationToken).ConfigureAwait(false);
-                AutoBootstrapSimulationTemplatesIfNeeded();
+                await Task.Run(() => AutoBootstrapSimulationTemplatesIfNeeded(), cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

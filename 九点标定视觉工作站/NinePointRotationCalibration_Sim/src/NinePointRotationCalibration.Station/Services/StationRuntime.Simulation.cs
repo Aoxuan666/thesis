@@ -233,7 +233,17 @@ namespace NinePointRotationCalibration.Station.Services
             PublishCalibrationRecords(TeachingSide.Right);
             OnCalibrationCalculationCompleted(this, new CalibrationResultEventArgs(ActiveCalibrationNozzle, ActiveCalibrationNozzle == TeachingSide.Right ? rightRes : leftRes));
             OnStateChanged("templates", true, "Simulation HALCON templates initialized");
-            NotifySystemStatusChangedIfNeeded();
+            PushSimulationStatusSnapshotNow();
+        }
+
+        private void PushSimulationStatusSnapshotNow()
+        {
+            if (Volatile.Read(ref _disposeRequested) != 0 || _disposed) return;
+            string connectionId = _tcpServer.ActiveConnectionId;
+            if (string.IsNullOrWhiteSpace(connectionId)) return;
+            SystemStatusSnapshot snapshot = CaptureSystemStatusSnapshot();
+            RecordSentSystemStatus(connectionId, snapshot);
+            _ = PushSystemStatusAsync(connectionId, snapshot);
         }
 
         private async Task<bool> TryHandleSimulationMessageAsync(ProtocolEnvelope envelope, string connectionId)

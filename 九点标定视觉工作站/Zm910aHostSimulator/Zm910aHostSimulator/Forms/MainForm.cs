@@ -91,6 +91,8 @@ namespace Zm910aHostSimulator.Forms
         private PendingTeachPoseInfo _pendingTeachPose;
         private string _lastSentMessageId = string.Empty;
         private int _heartbeatCount;
+        private bool _heartbeatInFlight;
+        private readonly HashSet<string> _heartbeatMessageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // 顶部状态栏控件
         private TextBox _txtHostIp;
@@ -112,6 +114,7 @@ namespace Zm910aHostSimulator.Forms
         private Button _btnSendHello;
         private Button _btnSendHeartbeatOnce;
         private Button _btnToggleAutoHeartbeat;
+        private CheckBox _chkAutoHelloAndHeartbeat;
         private CheckBox _chkWatchdog6s;
         private Label _lblVisionStatusDetail;
         private CheckBox _chkMockCamEn;
@@ -243,36 +246,52 @@ namespace Zm910aHostSimulator.Forms
             Panel container = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 96,
+                Height = 128,
                 BackColor = ColorHeaderBg,
-                Padding = new Padding(10, 6, 10, 6)
+                Padding = new Padding(10, 4, 10, 4)
             };
 
             FlowLayoutPanel row1 = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 42,
+                Height = 40,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
                 BackColor = ColorHeaderBg
             };
 
             Label lblIp = new Label { Text = "视觉IP:", ForeColor = Color.White, AutoSize = true, Margin = new Padding(2, 10, 2, 4) };
-            _txtHostIp = new TextBox { Text = "127.0.0.1", Width = 104, Margin = new Padding(2, 7, 8, 4) };
+            _txtHostIp = new TextBox { Text = "127.0.0.1", Width = 108, Margin = new Padding(2, 7, 8, 4) };
 
             Label lblPort = new Label { Text = "端口:", ForeColor = Color.White, AutoSize = true, Margin = new Padding(2, 10, 2, 4) };
             _nudPort = CreateNumeric(1, 65535, 9100, 0, 1, 68);
             _nudPort.Margin = new Padding(2, 7, 8, 4);
 
             Label lblStation = new Label { Text = "机台号:", ForeColor = Color.White, AutoSize = true, Margin = new Padding(2, 10, 2, 4) };
-            _txtStationName = new TextBox { Text = "ZM910A-SIM-01", Width = 112, Margin = new Padding(2, 7, 10, 4) };
+            _txtStationName = new TextBox { Text = "ZM910A-SIM-01", Width = 114, Margin = new Padding(2, 7, 10, 4) };
 
-            _btnConnect = CreateActionButton("1. 连接视觉端", ColorSuccess, 112, 30);
+            _btnConnect = CreateActionButton("1. 连接视觉端", ColorSuccess, 114, 30);
             _btnDisconnect = CreateActionButton("断开连接", ColorDanger, 78, 30);
             _btnDisconnect.Enabled = false;
-            _btnLaunchStation = CreateActionButton("启动仿真视觉(9100)", Color.FromArgb(14, 116, 144), 146, 30);
-            _btnLaunchStation.Click += (s, e) => LaunchLocalSimulationStation();
+            _btnLaunchStation = CreateActionButton("启动并连接仿真视觉(9100)", Color.FromArgb(14, 116, 144), 184, 30);
+            _btnLaunchStation.Click += async (s, e) => await LaunchAndConnectSimulationStationAsync();
             _btnToggleMockServer = CreateActionButton("内置模拟视觉(9101)", ColorPrimary, 142, 30);
+
+            row1.Controls.AddRange(new Control[]
+            {
+                lblIp, _txtHostIp, lblPort, _nudPort, lblStation, _txtStationName,
+                _btnConnect, _btnDisconnect, _btnLaunchStation, _btnToggleMockServer
+            });
+
+            FlowLayoutPanel rowPills = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 32,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = ColorHeaderBg,
+                Padding = new Padding(0, 1, 0, 1)
+            };
 
             _pillTcp = CreateStatusPill("TCP: 未连接");
             _pillHeartbeat = CreateStatusPill("心跳: 停止");
@@ -283,10 +302,8 @@ namespace Zm910aHostSimulator.Forms
             _pillSimMode = CreateStatusPill("仿真: ?");
             _pillTemplates = CreateStatusPill("模板: ?");
 
-            row1.Controls.AddRange(new Control[]
+            rowPills.Controls.AddRange(new Control[]
             {
-                lblIp, _txtHostIp, lblPort, _nudPort, lblStation, _txtStationName,
-                _btnConnect, _btnDisconnect, _btnLaunchStation, _btnToggleMockServer,
                 _pillTcp, _pillHeartbeat, _pillReady, _pillCamConn, _pillCalReady, _pillInspEn, _pillSimMode, _pillTemplates
             });
 
@@ -330,6 +347,7 @@ namespace Zm910aHostSimulator.Forms
             row2.Controls.AddRange(new Control[] { _lblAxisTelemetry, btnGoOriginL, btnGoOriginR, btnGoTeachL, btnGoTeachR, _lblFeedStatus });
 
             container.Controls.Add(row2);
+            container.Controls.Add(rowPills);
             container.Controls.Add(row1);
             return container;
         }
@@ -369,6 +387,15 @@ namespace Zm910aHostSimulator.Forms
             _btnToggleAutoHeartbeat = CreateActionButton("1.4 开启 2s 自动心跳", ColorWarning, 175, 34);
             _btnToggleAutoHeartbeat.Click += (s, e) => ToggleAutoHeartbeat();
 
+            _chkAutoHelloAndHeartbeat = new CheckBox
+            {
+                Text = "建连后自动握手并开启 2s 心跳（防 6s 超时断线）",
+                Checked = true,
+                AutoSize = true,
+                Margin = new Padding(6, 9, 8, 4),
+                Font = new Font("Microsoft YaHei UI", 8.75f, FontStyle.Regular)
+            };
+
             _chkWatchdog6s = new CheckBox
             {
                 Text = "启用 6000ms 无活动断线看门狗",
@@ -379,7 +406,7 @@ namespace Zm910aHostSimulator.Forms
             };
             _chkWatchdog6s.CheckedChanged += (s, e) => _tcpClient.EnableInactivityWatchdog = _chkWatchdog6s.Checked;
 
-            flow1.Controls.AddRange(new Control[] { btnStepConnect, _btnSendHello, _btnSendHeartbeatOnce, _btnToggleAutoHeartbeat, _chkWatchdog6s });
+            flow1.Controls.AddRange(new Control[] { btnStepConnect, _btnSendHello, _btnSendHeartbeatOnce, _btnToggleAutoHeartbeat, _chkAutoHelloAndHeartbeat, _chkWatchdog6s });
 
             GroupBox grpBoundary = CreateStyledGroup("协议边界与异常处理验证（验证 system.error）");
             FlowLayoutPanel flow2 = CreateWrappingFlow(grpBoundary);
@@ -1267,20 +1294,32 @@ namespace Zm910aHostSimulator.Forms
 
         // ==================== TCP 连接、握手与心跳 ====================
 
-        private async Task ConnectToVisionAsync()
+        private async Task ConnectToVisionAsync(bool showErrorDialog = true)
         {
             try
             {
                 string host = _txtHostIp.Text.Trim();
                 int port = (int)_nudPort.Value;
                 _btnConnect.Enabled = false;
-                await _tcpClient.ConnectAsync(host, port, 4000);
+                await _tcpClient.ConnectAsync(host, port, 5000);
+
+                if (_tcpClient.IsConnected && (_chkAutoHelloAndHeartbeat == null || _chkAutoHelloAndHeartbeat.Checked))
+                {
+                    await SendHelloAsync();
+                    if (_tcpClient.IsConnected && !_heartbeatTimer.Enabled)
+                    {
+                        StartAutoHeartbeat(sendImmediate: false);
+                    }
+                }
             }
             catch (Exception ex)
             {
-                _btnConnect.Enabled = true;
+                _btnConnect.Enabled = !_tcpClient.IsConnected;
                 AddErrorLog("TCP 连接失败: " + ex.Message);
-                MessageBox.Show("无法连接视觉工作站：" + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (showErrorDialog)
+                {
+                    MessageBox.Show("无法连接视觉工作站：" + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
         }
 
@@ -1298,6 +1337,8 @@ namespace Zm910aHostSimulator.Forms
             if (!e.Connected)
             {
                 _heartbeatTimer.Stop();
+                _heartbeatInFlight = false;
+                _heartbeatCount = 0;
                 _btnToggleAutoHeartbeat.Text = "1.4 开启 2s 自动心跳";
                 _btnToggleAutoHeartbeat.BackColor = ColorWarning;
                 UpdateStatusPill(_pillHeartbeat, "心跳: 停止", false, ColorSuccess, ColorMuted);
@@ -1327,9 +1368,9 @@ namespace Zm910aHostSimulator.Forms
                 _lastSentMessageId = hello.MessageId;
 
                 Stopwatch sw = Stopwatch.StartNew();
-                ProtocolEnvelope ack = await _tcpClient.SendAndWaitResponseAsync(hello, 2000);
+                ProtocolEnvelope ack = await _tcpClient.SendAndWaitResponseAsync(hello, 4000);
                 sw.Stop();
-                ApplyVisionStatus(ack.Data, "握手 system.ack (" + sw.ElapsedMilliseconds + "ms)");
+                ApplyVisionStatus(ack.Data, "握手 system.ack (" + sw.ElapsedMilliseconds + "ms)", syncRemoteSwitchCheckboxes: true);
             }
             catch (Exception ex)
             {
@@ -1344,25 +1385,53 @@ namespace Zm910aHostSimulator.Forms
                 if (!silent) AddErrorLog("未连接，无法发送心跳。");
                 return;
             }
+            if (_heartbeatInFlight) return;
+            _heartbeatInFlight = true;
 
             try
             {
                 ProtocolEnvelope hb = ProtocolEnvelope.Create(ProtocolMessageTypes.Heartbeat);
-                _lastSentMessageId = hb.MessageId;
+                lock (_heartbeatMessageIds)
+                {
+                    if (_heartbeatMessageIds.Count > 256) _heartbeatMessageIds.Clear();
+                    _heartbeatMessageIds.Add(hb.MessageId);
+                }
+                if (!silent) _lastSentMessageId = hb.MessageId;
                 Stopwatch sw = Stopwatch.StartNew();
-                ProtocolEnvelope ack = await _tcpClient.SendAndWaitResponseAsync(hb, 1500);
+                ProtocolEnvelope ack = await _tcpClient.SendAndWaitResponseAsync(hb, 3000);
                 sw.Stop();
                 _heartbeatCount++;
                 RunOnUi(() =>
                 {
                     UpdateStatusPill(_pillHeartbeat, "心跳 #" + _heartbeatCount + " (" + sw.ElapsedMilliseconds + "ms)", true, ColorSuccess, ColorMuted);
-                    ApplyVisionStatus(ack.Data, "心跳应答");
+                    ApplyVisionStatus(ack.Data, "心跳应答", syncRemoteSwitchCheckboxes: false);
                 });
             }
             catch (Exception ex)
             {
-                RunOnUi(() => UpdateStatusPill(_pillHeartbeat, "心跳超时!", false, ColorSuccess, ColorDanger));
-                AddErrorLog("心跳异常: " + ex.Message);
+                if (_tcpClient.IsConnected)
+                {
+                    RunOnUi(() => UpdateStatusPill(_pillHeartbeat, "心跳超时!", false, ColorSuccess, ColorDanger));
+                    AddErrorLog("心跳异常: " + ex.Message);
+                }
+            }
+            finally
+            {
+                _heartbeatInFlight = false;
+            }
+        }
+
+        private void StartAutoHeartbeat(bool sendImmediate)
+        {
+            if (!_tcpClient.IsConnected) return;
+            _heartbeatTimer.Start();
+            _btnToggleAutoHeartbeat.Text = "1.4 停止 2s 自动心跳";
+            _btnToggleAutoHeartbeat.BackColor = ColorSuccess;
+            UpdateStatusPill(_pillHeartbeat, "心跳: 保活中(2s)", true, ColorSuccess, ColorMuted);
+            AddSystemLog("已自动启动 2000ms 心跳保活（如需测试 6s 超时断线，可随时点击 [1.4 停止 2s 自动心跳]）。");
+            if (sendImmediate)
+            {
+                _ = SendHeartbeatAsync(silent: true);
             }
         }
 
@@ -1383,11 +1452,7 @@ namespace Zm910aHostSimulator.Forms
                     AddErrorLog("请先建立 TCP 连接再开启自动心跳。");
                     return;
                 }
-                _heartbeatTimer.Start();
-                _btnToggleAutoHeartbeat.Text = "1.4 停止 2s 自动心跳";
-                _btnToggleAutoHeartbeat.BackColor = ColorSuccess;
-                AddSystemLog("已启动 2000ms 自动心跳保活。");
-                _ = SendHeartbeatAsync(silent: true);
+                StartAutoHeartbeat(sendImmediate: true);
             }
         }
 
@@ -1436,11 +1501,30 @@ namespace Zm910aHostSimulator.Forms
             _txtHostIp.Text = "127.0.0.1";
             _nudPort.Value = 9101;
             await ConnectToVisionAsync();
-            await SendHelloAsync();
-            if (!_heartbeatTimer.Enabled) ToggleAutoHeartbeat();
+            if (_tcpClient.IsConnected && !_heartbeatTimer.Enabled)
+            {
+                await SendHelloAsync();
+                StartAutoHeartbeat(sendImmediate: false);
+            }
         }
 
         // ==================== 收到视觉工作站消息分发 ====================
+
+        private bool IsHeartbeatFrame(ProtocolEnvelope env)
+        {
+            if (env == null) return false;
+            if (string.Equals(env.Type, ProtocolMessageTypes.Heartbeat, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (string.Equals(env.Type, ProtocolMessageTypes.Acknowledge, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(env.CorrelationId))
+            {
+                lock (_heartbeatMessageIds)
+                {
+                    return _heartbeatMessageIds.Contains(env.CorrelationId);
+                }
+            }
+            return false;
+        }
 
         private void OnIncomingProtocolFrame(ProtocolFrameEventArgs e)
         {
@@ -1450,7 +1534,11 @@ namespace Zm910aHostSimulator.Forms
 
             if (type == ProtocolMessageTypes.Acknowledge || type == ProtocolMessageTypes.SystemStatus)
             {
-                ApplyVisionStatus(env.Data, type);
+                bool isHbAck = IsHeartbeatFrame(env);
+                if (!isHbAck)
+                {
+                    ApplyVisionStatus(env.Data, type, syncRemoteSwitchCheckboxes: true);
+                }
             }
             else if (type == ProtocolMessageTypes.CalibrationStarted)
             {
@@ -1492,7 +1580,7 @@ namespace Zm910aHostSimulator.Forms
             }
         }
 
-        private void ApplyVisionStatus(IDictionary<string, object> data, string source)
+        private void ApplyVisionStatus(IDictionary<string, object> data, string source, bool syncRemoteSwitchCheckboxes = true)
         {
             if (data == null) return;
             bool ready = ProtocolDataHelper.GetBool(data, "ready");
@@ -1528,10 +1616,13 @@ namespace Zm910aHostSimulator.Forms
                     allTpl, ColorSuccess, ColorWarning);
             }
 
-            if (_chkRemoteCamEn != null) _chkRemoteCamEn.Checked = camEn;
-            if (_chkRemoteCamConn != null) _chkRemoteCamConn.Checked = camConn;
-            if (_chkRemoteCalEn != null) _chkRemoteCalEn.Checked = calEn;
-            if (_chkRemoteInspEn != null) _chkRemoteInspEn.Checked = inspEn;
+            if (syncRemoteSwitchCheckboxes)
+            {
+                if (_chkRemoteCamEn != null) _chkRemoteCamEn.Checked = camEn;
+                if (_chkRemoteCamConn != null) _chkRemoteCamConn.Checked = camConn;
+                if (_chkRemoteCalEn != null) _chkRemoteCalEn.Checked = calEn;
+                if (_chkRemoteInspEn != null) _chkRemoteInspEn.Checked = inspEn;
+            }
 
             _lblVisionStatusDetail.Text = string.Format(
                 CultureInfo.InvariantCulture,
@@ -2337,9 +2428,7 @@ namespace Zm910aHostSimulator.Forms
 
         private void OnProtocolFrameLogged(ProtocolFrameEventArgs e)
         {
-            bool isHb = string.Equals(e.Envelope.Type, ProtocolMessageTypes.Heartbeat, StringComparison.OrdinalIgnoreCase) ||
-                        (string.Equals(e.Envelope.Type, ProtocolMessageTypes.Acknowledge, StringComparison.OrdinalIgnoreCase) &&
-                         _heartbeatCount > 0 && e.Direction == "RX" && _logEntries.LastOrDefault()?.Type == ProtocolMessageTypes.Heartbeat);
+            bool isHb = IsHeartbeatFrame(e.Envelope);
 
             ProtocolLogEntry entry = new ProtocolLogEntry
             {

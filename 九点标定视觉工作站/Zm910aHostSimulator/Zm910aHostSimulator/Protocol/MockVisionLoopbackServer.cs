@@ -422,8 +422,147 @@ namespace Zm910aHostSimulator.Protocol
                 await HandleInspectionTriggerAsync(env).ConfigureAwait(false);
                 return;
             }
+            if (type.StartsWith("sim.", StringComparison.Ordinal))
+            {
+                await HandleSimMessageAsync(env, type).ConfigureAwait(false);
+                return;
+            }
 
             await SendErrorAsync(env.MessageId, ProtocolErrorCodes.MessageTypeUnsupported, "Unsupported message type: " + env.Type, false).ConfigureAwait(false);
+        }
+
+        private async Task HandleSimMessageAsync(ProtocolEnvelope req, string type)
+        {
+            if (type == ProtocolMessageTypes.SimCalibrationStart)
+            {
+                string nozzle = NozzleAxisHelper.NormalizeNozzle(ProtocolDataHelper.GetString(req.Data, "nozzle", "Left"));
+                await SendSimAckAsync(req.MessageId, type, true, ProtocolErrorCodes.None, "内置模拟视觉即将发起 " + nozzle + " 14点标定").ConfigureAwait(false);
+                _ = Task.Run(async () =>
+                {
+                    try { await StartCalibrationSessionAsync(nozzle).ConfigureAwait(false); }
+                    catch (Exception ex) { Log("Mock StartCalibrationSessionAsync error: " + ex.Message); }
+                });
+                return;
+            }
+
+            if (type == ProtocolMessageTypes.SimCalibrationTriggerPoint)
+            {
+                string nozzle = NozzleAxisHelper.NormalizeNozzle(ProtocolDataHelper.GetString(req.Data, "nozzle", "Left"));
+                string axisR = NozzleAxisHelper.GetAxisR(nozzle);
+                int ptNum = ProtocolDataHelper.GetInt(req.Data, "pointNumber", 1);
+                NozzlePhysicalModel model = _config.GetNozzle(nozzle);
+                List<CalibrationPointSpec> plan = _config.BuildCalibrationPlan(model);
+                CalibrationPointSpec spec = plan.FirstOrDefault(p => p.PointNumber == ptNum) ?? plan[0];
+                ProtocolEnvelope ptRes = ProtocolEnvelope.Create(ProtocolMessageTypes.CalibrationPointResult, req.MessageId);
+                ptRes.Data["sessionId"] = "mock-sim-" + nozzle.ToLowerInvariant();
+                ptRes.Data["axisR"] = axisR;
+                ptRes.Data["pointNumber"] = ptNum;
+                ptRes.Data["success"] = true;
+                ptRes.Data["status"] = "Completed";
+                ptRes.Data["machineX"] = ProtocolDataHelper.Round3(ProtocolDataHelper.GetDouble(req.Data, "x", spec.MachineX));
+                ptRes.Data["machineY"] = ProtocolDataHelper.Round3(ProtocolDataHelper.GetDouble(req.Data, "y", spec.MachineY));
+                ptRes.Data["machineR"] = ProtocolDataHelper.Round3(ProtocolDataHelper.GetDouble(req.Data, "r", spec.MachineR));
+                ptRes.Data["imageRow"] = ProtocolDataHelper.Round2(spec.ImageRow);
+                ptRes.Data["imageColumn"] = ProtocolDataHelper.Round2(spec.ImageColumn);
+                ptRes.Data["imageAngle"] = ProtocolDataHelper.Round2(spec.ImageAngleDegrees);
+                ptRes.Data["score"] = 0.985;
+                ptRes.Data["message"] = "Mock captured";
+                ptRes.Data["simImageKey"] = ProtocolDataHelper.GetString(req.Data, "simImageKey", "");
+                ptRes.Data["simImageUsed"] = ProtocolDataHelper.GetString(req.Data, "simImagePath", "");
+                ptRes.Data["simEngine"] = "Mock-Loopback";
+                await SendEnvelopeAsync(ptRes).ConfigureAwait(false);
+                return;
+            }
+
+            if (type == ProtocolMessageTypes.SimCalibrationSolve)
+            {
+                string nozzle = NozzleAxisHelper.NormalizeNozzle(ProtocolDataHelper.GetString(req.Data, "nozzle", "Left"));
+                string axisR = NozzleAxisHelper.GetAxisR(nozzle);
+                if (nozzle == "Right") RightCalibrated = true;
+                else LeftCalibrated = true;
+                await SendCalibrationCompletedAsync("mock-sim-" + nozzle.ToLowerInvariant(), nozzle, axisR, true, ProtocolErrorCodes.None, "Mock calibration solved.", req.MessageId, true).ConfigureAwait(false);
+                await PushSystemStatusAsync().ConfigureAwait(false);
+                return;
+            }
+
+            if (type == ProtocolMessageTypes.SimTeachingPoseQuery)
+            {
+                string nozzle = NozzleAxisHelper.NormalizeNozzle(ProtocolDataHelper.GetString(req.Data, "nozzle", "Left"));
+                await SendSimAckAsync(req.MessageId, type, true, ProtocolErrorCodes.None, "内置模拟视觉即将发起 " + nozzle + " 实时查轴").ConfigureAwait(false);
+                _ = Task.Run(async () =>
+                {
+                    try { await RequestTeachingPoseAsync(nozzle).ConfigureAwait(false); }
+                    catch (Exception ex) { Log("Mock RequestTeachingPoseAsync error: " + ex.Message); }
+                });
+                return;
+            }
+
+            if (type == ProtocolMessageTypes.SimTeachingLocate)
+            {
+                string nozzle = NozzleAxisHelper.NormalizeNozzle(ProtocolDataHelper.GetString(req.Data, "nozzle", "Left"));
+                await CompleteTeachingImageLocateAsync(nozzle).ConfigureAwait(false);
+                return;
+            }
+
+            if (type == ProtocolMessageTypes.SimTeachingClear)
+            {
+                string raw = ProtocolDataHelper.GetString(req.Data, "nozzle", "Both");
+                if (!raw.Equals("Right", StringComparison.OrdinalIgnoreCase)) { LeftTeachMachine = false; LeftTeachImage = false; }
+                if (!raw.Equals("Left", StringComparison.OrdinalIgnoreCase)) { RightTeachMachine = false; RightTeachImage = false; }
+                await SendSimAckAsync(req.MessageId, type, true, ProtocolErrorCodes.None, "Mock teaching cleared: " + raw).ConfigureAwait(false);
+                await PushSystemStatusAsync().ConfigureAwait(false);
+                return;
+            }
+
+            if (type == ProtocolMessageTypes.SimConfig)
+            {
+                bool camEn = ProtocolDataHelper.GetBool(req.Data, "cameraEnabled", CameraEnabled);
+                bool camConn = ProtocolDataHelper.GetBool(req.Data, "cameraConnected", CameraConnected);
+                bool calEn = ProtocolDataHelper.GetBool(req.Data, "calibrationEnabled", CalibrationEnabled);
+                bool inspEn = ProtocolDataHelper.GetBool(req.Data, "inspectionEnabled", InspectionEnabled);
+                await UpdateSwitchesAsync(camEn, camConn, calEn, inspEn).ConfigureAwait(false);
+                await SendSimAckAsync(req.MessageId, type, true, ProtocolErrorCodes.None, "Mock switches updated.").ConfigureAwait(false);
+                return;
+            }
+
+            if (type == ProtocolMessageTypes.SimBootstrap)
+            {
+                string act = ProtocolDataHelper.GetString(req.Data, "action", "init_templates");
+                if (act == "reset_calibration" || act == "reset_all") { LeftCalibrated = false; RightCalibrated = false; }
+                if (act == "reset_teaching" || act == "reset_all") { LeftTeachMachine = false; LeftTeachImage = false; RightTeachMachine = false; RightTeachImage = false; }
+                await SendSimAckAsync(req.MessageId, type, true, ProtocolErrorCodes.None, "Mock bootstrap completed: " + act).ConfigureAwait(false);
+                await PushSystemStatusAsync().ConfigureAwait(false);
+                return;
+            }
+
+            await SendSimAckAsync(req.MessageId, type, true, ProtocolErrorCodes.None, "Mock handled " + type).ConfigureAwait(false);
+        }
+
+        private async Task SendSimAckAsync(string correlationId, string action, bool success, string errorCode, string message)
+        {
+            ProtocolEnvelope ack = ProtocolEnvelope.Create(ProtocolMessageTypes.SimAck, correlationId);
+            ack.Data["action"] = action;
+            ack.Data["success"] = success;
+            ack.Data["errorCode"] = errorCode;
+            ack.Data["message"] = message;
+            ack.Data["role"] = "vision";
+            ack.Data["ready"] = Ready;
+            ack.Data["cameraEnabled"] = CameraEnabled;
+            ack.Data["cameraConnected"] = CameraConnected;
+            ack.Data["calibrationEnabled"] = CalibrationEnabled;
+            ack.Data["calibrationReady"] = CalibrationReady;
+            ack.Data["inspectionEnabled"] = InspectionEnabled;
+            ack.Data["protocolVersion"] = "1.1";
+            ack.Data["simulationMode"] = true;
+            ack.Data["cameraProvider"] = "MockLoopback";
+            ack.Data["leftTemplateReady"] = true;
+            ack.Data["rightTemplateReady"] = true;
+            ack.Data["positioningTemplateReady"] = true;
+            ack.Data["leftCalibrated"] = LeftCalibrated;
+            ack.Data["rightCalibrated"] = RightCalibrated;
+            ack.Data["leftTeachingComplete"] = LeftTeachMachine && LeftTeachImage;
+            ack.Data["rightTeachingComplete"] = RightTeachMachine && RightTeachImage;
+            await SendEnvelopeAsync(ack).ConfigureAwait(false);
         }
 
         private async Task HandleTeachingSubmitAsync(ProtocolEnvelope req)

@@ -1,0 +1,127 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{D6B84ADB-31D8-4546-8FA0-C024517B9187}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <RootNamespace>NinePointRotationCalibration.Station</RootNamespace>
+    <AssemblyName>NinePointRotationCalibration.Station</AssemblyName>
+    <LangVersion>7.3</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationIcon />
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DahuaSdkPath Condition="'$(DahuaSdkPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\lib\Dahua\x64\MVSDK_Net.dll')">$(MSBuildThisFileDirectory)..\..\lib\Dahua\x64\MVSDK_Net.dll</DahuaSdkPath>
+    <DahuaSdkPath Condition="'$(DahuaSdkPath)' == '' And Exists('C:\Program Files\HuarayTech\MV Viewer\Development\DOTNET DLL\IMV\DOTNET_4.0\x64\MVSDK_Net.dll')">C:\Program Files\HuarayTech\MV Viewer\Development\DOTNET DLL\IMV\DOTNET_4.0\x64\MVSDK_Net.dll</DahuaSdkPath>
+    <HikvisionSdkDirectory Condition="'$(HikvisionSdkDirectory)' == ''">$(MSBuildThisFileDirectory)..\..\lib\Hikvision</HikvisionSdkDirectory>
+    <DefineConstants Condition="Exists('$(HikvisionSdkDirectory)\Seprays.Camera.dll')">$(DefineConstants);HIKVISION_SDK</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <DefineConstants>$(DefineConstants);DEBUG;TRACE</DefineConstants>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineConstants>$(DefineConstants);TRACE</DefineConstants>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="MVSDK_Net" Condition="Exists('$(DahuaSdkPath)')">
+      <HintPath>$(DahuaSdkPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Seprays.Camera" Condition="Exists('$(HikvisionSdkDirectory)\Seprays.Camera.dll')">
+      <HintPath>$(HikvisionSdkDirectory)\Seprays.Camera.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="MvCameraControl.Net" Condition="Exists('$(HikvisionSdkDirectory)\MvCameraControl.Net.dll')">
+      <HintPath>$(HikvisionSdkDirectory)\MvCameraControl.Net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- 所有第三方/外包相机与视觉 DLL 统一隔离复制到输出目录 libs\ 下，根目录仅保留自有纯代码产物 -->
+    <Content Include="$(DahuaSdkPath)" Condition="Exists('$(DahuaSdkPath)')">
+      <Link>libs\dahua\MVSDK_Net.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)..\..\lib\Dahua\x64\CLIDelegate.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\lib\Dahua\x64\CLIDelegate.dll')">
+      <Link>libs\dahua\CLIDelegate.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)..\..\lib\Dahua\x64\ThridLibray.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\lib\Dahua\x64\ThridLibray.dll')">
+      <Link>libs\dahua\ThridLibray.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(MSBuildThisFileDirectory)..\..\lib\Dahua\x64\Runtime\*">
+      <Link>libs\dahua\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="$(HikvisionSdkDirectory)\*.dll">
+      <Link>libs\hikvision\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="App.config" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="**\*.cs" Exclude="bin\**\*;obj\**\*;Views\BlobDebugForm.cs;Views\BlobDebugForm.Designer.cs" />
+    <Compile Include="Views\BlobDebugForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Views\BlobDebugForm.Designer.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NinePointRotationCalibration.Core\NinePointRotationCalibration.Core.csproj">
+      <Project>{C2B85295-F6D0-4796-BB94-C4AC40152435}</Project>
+      <Name>NinePointRotationCalibration.Core</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\NinePointRotationCalibration.Halcon\NinePointRotationCalibration.Halcon.csproj">
+      <Project>{4E476655-695E-4B5D-B6D6-F4A9A886E605}</Project>
+      <Name>NinePointRotationCalibration.Halcon</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\NinePointRotationCalibration.Sdk\NinePointRotationCalibration.Sdk.csproj">
+      <Project>{BCE21A3F-A5B1-4FAA-AC5B-56CD08878646}</Project>
+      <Name>NinePointRotationCalibration.Sdk</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\NinePointRotationCalibration.WinForms\NinePointRotationCalibration.WinForms.csproj">
+      <Project>{1AD2C488-3717-4F4B-81FE-2A756CF1590C}</Project>
+      <Name>NinePointRotationCalibration.WinForms</Name>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+  <!-- 每次生成后自动将 6 个纯代码更新文件同步到 artifacts\Update\$(Configuration)\，不含 .pdb/.xml/libs/data，便于改完代码直接拷贝覆盖现场 Run\ -->
+  <Target Name="SyncCleanCodeUpdate" AfterTargets="Build">
+    <PropertyGroup>
+      <CodeUpdateDir>$(MSBuildThisFileDirectory)..\..\artifacts\Update\$(Configuration)\</CodeUpdateDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <CodeUpdateFiles Include="$(TargetDir)NinePointRotationCalibration.Station.exe" />
+      <CodeUpdateFiles Include="$(TargetDir)NinePointRotationCalibration.Station.exe.config" />
+      <CodeUpdateFiles Include="$(TargetDir)NinePointRotationCalibration.Core.dll" />
+      <CodeUpdateFiles Include="$(TargetDir)NinePointRotationCalibration.Halcon.dll" />
+      <CodeUpdateFiles Include="$(TargetDir)NinePointRotationCalibration.Sdk.dll" />
+      <CodeUpdateFiles Include="$(TargetDir)NinePointRotationCalibration.WinForms.dll" />
+    </ItemGroup>
+    <MakeDir Directories="$(CodeUpdateDir)" />
+    <Copy SourceFiles="@(CodeUpdateFiles)" DestinationFolder="$(CodeUpdateDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

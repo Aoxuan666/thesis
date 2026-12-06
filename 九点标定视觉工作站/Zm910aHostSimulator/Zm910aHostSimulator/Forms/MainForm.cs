@@ -199,8 +199,8 @@ namespace Zm910aHostSimulator.Forms
 
         private void InitializeUi()
         {
-            Text = "ZM910A 上位机全链路步进模拟器（TCP 协议 v1.1 · C# WinForms）";
-            Size = new Size(1500, 930);
+            Text = "ZM910A 上位机全链路仿真触发模拟器（论文仿真联调协议 · 驱动真实 HALCON 视觉工作站）";
+            Size = new Size(1560, 950);
             MinimumSize = new Size(1240, 760);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = ColorPanelBg;
@@ -267,10 +267,12 @@ namespace Zm910aHostSimulator.Forms
             Label lblStation = new Label { Text = "机台号:", ForeColor = Color.White, AutoSize = true, Margin = new Padding(2, 10, 2, 4) };
             _txtStationName = new TextBox { Text = "ZM910A-SIM-01", Width = 112, Margin = new Padding(2, 7, 10, 4) };
 
-            _btnConnect = CreateActionButton("1. 连接视觉端", ColorSuccess, 118, 30);
-            _btnDisconnect = CreateActionButton("断开连接", ColorDanger, 88, 30);
+            _btnConnect = CreateActionButton("1. 连接视觉端", ColorSuccess, 112, 30);
+            _btnDisconnect = CreateActionButton("断开连接", ColorDanger, 78, 30);
             _btnDisconnect.Enabled = false;
-            _btnToggleMockServer = CreateActionButton("启动内置模拟视觉(9101)", ColorPrimary, 178, 30);
+            _btnLaunchStation = CreateActionButton("启动仿真视觉(9100)", Color.FromArgb(14, 116, 144), 146, 30);
+            _btnLaunchStation.Click += (s, e) => LaunchLocalSimulationStation();
+            _btnToggleMockServer = CreateActionButton("内置模拟视觉(9101)", ColorPrimary, 142, 30);
 
             _pillTcp = CreateStatusPill("TCP: 未连接");
             _pillHeartbeat = CreateStatusPill("心跳: 停止");
@@ -278,12 +280,14 @@ namespace Zm910aHostSimulator.Forms
             _pillCamConn = CreateStatusPill("相机: ?");
             _pillCalReady = CreateStatusPill("标定就绪: ?");
             _pillInspEn = CreateStatusPill("检测: ?");
+            _pillSimMode = CreateStatusPill("仿真: ?");
+            _pillTemplates = CreateStatusPill("模板: ?");
 
             row1.Controls.AddRange(new Control[]
             {
                 lblIp, _txtHostIp, lblPort, _nudPort, lblStation, _txtStationName,
-                _btnConnect, _btnDisconnect, _btnToggleMockServer,
-                _pillTcp, _pillHeartbeat, _pillReady, _pillCamConn, _pillCalReady, _pillInspEn
+                _btnConnect, _btnDisconnect, _btnLaunchStation, _btnToggleMockServer,
+                _pillTcp, _pillHeartbeat, _pillReady, _pillCamConn, _pillCalReady, _pillInspEn, _pillSimMode, _pillTemplates
             });
 
             FlowLayoutPanel row2 = new FlowLayoutPanel
@@ -400,7 +404,33 @@ namespace Zm910aHostSimulator.Forms
             };
             grpStatus.Controls.Add(_lblVisionStatusDetail);
 
-            GroupBox grpMock = CreateStyledGroup("可选：内置模拟视觉端控制（无真实相机或本机演示时使用，连接 127.0.0.1:9101）");
+            GroupBox grpSimEnv = CreateStyledGroup("论文仿真视觉工作站一键环境控制（sim.bootstrap / sim.config · 直连 9100 真实 HALCON 工作站）");
+            FlowLayoutPanel flowSimEnv = CreateWrappingFlow(grpSimEnv);
+
+            Button btnBootstrap = CreateActionButton("1.7 初始化真实HALCON模板 (sim.bootstrap)", ColorSuccess, 286, 32);
+            btnBootstrap.Click += async (s, e) => await SendSimBootstrapAsync("init_templates");
+
+            Button btnResetAll = CreateActionButton("1.8 重置标定+示教 (reset_all)", ColorWarning, 212, 32);
+            btnResetAll.Click += async (s, e) => await SendSimBootstrapAsync("reset_all");
+
+            Button btnClearTemplates = CreateSecondaryButton("1.9 清空模板 (验 TEMPLATE_MISSING)", 246, 30);
+            btnClearTemplates.Click += async (s, e) => await SendSimBootstrapAsync("clear_templates");
+
+            _chkRemoteCamEn = new CheckBox { Text = "相机使能", Checked = true, AutoSize = true, Margin = new Padding(6, 9, 4, 4), Font = new Font("Microsoft YaHei UI", 8.5f) };
+            _chkRemoteCamConn = new CheckBox { Text = "相机在线", Checked = true, AutoSize = true, Margin = new Padding(4, 9, 4, 4), Font = new Font("Microsoft YaHei UI", 8.5f) };
+            _chkRemoteCalEn = new CheckBox { Text = "标定使能", Checked = true, AutoSize = true, Margin = new Padding(4, 9, 4, 4), Font = new Font("Microsoft YaHei UI", 8.5f) };
+            _chkRemoteInspEn = new CheckBox { Text = "检测使能", Checked = true, AutoSize = true, Margin = new Padding(4, 9, 4, 4), Font = new Font("Microsoft YaHei UI", 8.5f) };
+
+            Button btnSyncRemoteSwitches = CreateActionButton("同步开关到视觉工作站 (sim.config)", ColorPrimary, 236, 30);
+            btnSyncRemoteSwitches.Click += async (s, e) => await SendSimRemoteSwitchesAsync();
+
+            flowSimEnv.Controls.AddRange(new Control[]
+            {
+                btnBootstrap, btnResetAll, btnClearTemplates,
+                _chkRemoteCamEn, _chkRemoteCamConn, _chkRemoteCalEn, _chkRemoteInspEn, btnSyncRemoteSwitches
+            });
+
+            GroupBox grpMock = CreateStyledGroup("可选：内置模拟视觉端控制（无真实视觉工作站进程时纯本机演练，连接 127.0.0.1:9101）");
             FlowLayoutPanel flowMock = CreateWrappingFlow(grpMock);
 
             Button btnMockConnect = CreateActionButton("一键启停模拟视觉并连接 9101", Color.FromArgb(88, 66, 158), 228, 32);
@@ -424,7 +454,7 @@ namespace Zm910aHostSimulator.Forms
 
             flowMock.Controls.AddRange(new Control[] { btnMockConnect, _chkMockCamEn, _chkMockCamConn, _chkMockCalEn, _chkMockInspEn, btnPushMockStatus });
 
-            page.Controls.Add(CreateScrollableGroupStack(grpBasic, grpBoundary, grpStatus, grpMock));
+            page.Controls.Add(CreateScrollableGroupStack(grpBasic, grpSimEnv, grpBoundary, grpStatus, grpMock));
             return page;
         }
 
@@ -448,28 +478,29 @@ namespace Zm910aHostSimulator.Forms
             _chkAutoReplyCal = new CheckBox { Text = "自动回复14点", AutoSize = true, Margin = new Padding(6, 7, 4, 4), Font = new Font("Microsoft YaHei UI", 8.5f) };
             _nudAutoDelayMs = CreateNumeric(50, 5000, 250, 0, 50, 64);
 
-            Button btnPreviewCalRef = CreateSecondaryButton("切标定模板参考图", 128, 28);
-            btnPreviewCalRef.Click += (s, e) =>
+            Button btnPreviewCalRef = CreateSecondaryButton("推标定模板参考图", 128, 28);
+            btnPreviewCalRef.Click += async (s, e) =>
             {
                 string nozzle = GetSelectedCalNozzle();
-                SelectAndPreviewAsset(nozzle == "Right" ? "cal_R_ref" : "cal_L_ref", true);
+                string key = nozzle == "Right" ? "cal_R_ref" : "cal_L_ref";
+                SelectAndPreviewAsset(key, true);
+                if (_tcpClient.IsConnected) await SendSimCameraFrameAsync(_feedBridge.FindByKey(key));
             };
 
-            Button btnMockStartCal = CreateActionButton("模拟视觉发起14点标定", Color.FromArgb(88, 66, 158), 160, 28);
-            btnMockStartCal.Click += async (s, e) =>
+            _cmbCalFault = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 176, Margin = new Padding(3, 4, 6, 4), Font = new Font("Microsoft YaHei UI", 8.25f) };
+            _cmbCalFault.Items.AddRange(new object[]
             {
-                if (!_mockServer.IsRunning)
-                {
-                    MessageBox.Show("当前未运行内置模拟视觉端。\n若已连接真实视觉工作站，请直接在视觉工作站界面点击「自动标定」或「手动标定」。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-                string nozzle = GetSelectedCalNozzle();
-                _ = Task.Run(async () =>
-                {
-                    try { await _mockServer.StartCalibrationSessionAsync(nozzle); }
-                    catch (Exception ex) { AddSystemLog("模拟视觉发起标定失败: " + ex.Message); }
-                });
-            };
+                "正常标定模拟图",
+                "故障: BLANK_IMAGE (验MATCH_FAILED)",
+                "故障: CAMERA_CAPTURE_FAILED"
+            });
+            _cmbCalFault.SelectedIndex = 0;
+
+            Button btnRemoteStartAutoCal = CreateActionButton("2.0A 触发视觉发起14点标定", Color.FromArgb(88, 66, 158), 186, 28);
+            btnRemoteStartAutoCal.Click += async (s, e) => await SendSimCalibrationStartAsync("auto");
+
+            Button btnOneClick14 = CreateActionButton("2.0B 一键逐点触发14点+求解", ColorSuccess, 194, 28);
+            btnOneClick14.Click += async (s, e) => await RunAll14PointsSimTriggerSequenceAsync();
 
             cfgFlow.Controls.AddRange(new Control[]
             {
@@ -478,7 +509,8 @@ namespace Zm910aHostSimulator.Forms
                 CreateFieldLabel("Y:"), _nudOriginY,
                 CreateFieldLabel("R:"), _nudOriginR,
                 _chkAutoReplyCal, CreateFieldLabel("延时ms:"), _nudAutoDelayMs,
-                btnPreviewCalRef, btnMockStartCal
+                CreateFieldLabel("图源:"), _cmbCalFault,
+                btnPreviewCalRef, btnRemoteStartAutoCal, btnOneClick14
             });
 
             // 2. 挂起指令横幅 + 握手/异常按钮
@@ -522,21 +554,24 @@ namespace Zm910aHostSimulator.Forms
             _btnCalMotionFailed = CreateActionButton("2.4 运动失败 (motion.failed)", ColorWarning, 196, 32);
             _btnCalMotionFailed.Click += async (s, e) => await ReplyPendingMoveFailedAsync();
 
-            _btnCalCancel = CreateActionButton("2.5 主动中止 (cancel)", ColorDanger, 162, 32);
+            _btnCalCancel = CreateActionButton("2.5 主动中止 (cancel)", ColorDanger, 154, 32);
             _btnCalCancel.Click += async (s, e) => await SendCalibrationCancelAsync();
+
+            Button btnCalSolve = CreateActionButton("2.6 触发视觉求解并保存 (sim.solve)", Color.FromArgb(14, 116, 144), 232, 32);
+            btnCalSolve.Click += async (s, e) => await SendSimCalibrationSolveAsync();
 
             ctrlContainer.Controls.AddRange(new Control[]
             {
                 _lblCalPendingBanner,
                 _btnCalStartAccept, _btnCalStartReject, CreateFieldLabel("拒因:"), _txtRejectReason,
-                _btnCalReplyCurrentMove, _btnCalCancel,
+                _btnCalReplyCurrentMove, _btnCalCancel, btnCalSolve,
                 _cmbMotionFailCode, _txtMotionFailMsg, _btnCalMotionFailed
             });
 
             // 3. 14点独立触发按钮矩阵（严格等宽 5 列 x 3 行，永不向右溢出）
             GroupBox grpPoints = new GroupBox
             {
-                Text = "14 点独立步进按钮（点击当前待命点：自动切该点模拟图 → 更新机械轴 → 发送 motion.arrived）",
+                Text = "14 点独立触发按钮（有等待点时回 motion.arrived+模拟图；无等待点时直发 sim.calibration.trigger.point 驱动视觉调图解析）",
                 Dock = DockStyle.Top,
                 Height = 178,
                 Padding = new Padding(6, 4, 6, 6),
@@ -653,8 +688,12 @@ namespace Zm910aHostSimulator.Forms
                 _nudTeachRightR.Value = (decimal)_scenarioConfig.RightNozzle.TeachMachineR;
             };
 
-            Button btnPreviewPosRef = CreateSecondaryButton("切定位模板参考图", 128, 28);
-            btnPreviewPosRef.Click += (s, e) => SelectAndPreviewAsset("teach_ref", true);
+            Button btnPreviewPosRef = CreateSecondaryButton("推定位模板参考图", 128, 28);
+            btnPreviewPosRef.Click += async (s, e) =>
+            {
+                SelectAndPreviewAsset("teach_ref", true);
+                if (_tcpClient.IsConnected) await SendSimCameraFrameAsync(_feedBridge.FindByKey("teach_ref"));
+            };
 
             poseTbl.Controls.Add(CreateFieldLabel("左吸嘴 R1 · X:"), 0, 0);
             poseTbl.Controls.Add(_nudTeachLeftX, 1, 0);
@@ -708,59 +747,96 @@ namespace Zm910aHostSimulator.Forms
                 Font = new Font("Microsoft YaHei UI", 8.5f)
             };
 
-            Button btnSwitchTeachL6 = CreateSecondaryButton("3.A3 移轴出视野·切左示教图(6板)", 210, 32);
-            btnSwitchTeachL6.Click += (s, e) => SelectAndPreviewAsset("teach_L_6", true);
+            Button btnQueryLeftPose = CreateActionButton("3.A0 触发视觉查左轴 (sim.pose.query)", Color.FromArgb(88, 66, 158), 238, 32);
+            btnQueryLeftPose.Click += async (s, e) => await SendSimTeachingPoseQueryAsync("Left");
 
-            Button btnSwitchTeachR6 = CreateSecondaryButton("3.A4 移轴出视野·切右示教图(6板)", 210, 32);
-            btnSwitchTeachR6.Click += (s, e) => SelectAndPreviewAsset("teach_R_6", true);
+            Button btnQueryRightPose = CreateActionButton("触发视觉查右轴 (sim.pose.query)", Color.FromArgb(88, 66, 158), 214, 32);
+            btnQueryRightPose.Click += async (s, e) => await SendSimTeachingPoseQueryAsync("Right");
 
-            Button btnSwitchTeachL1 = CreateSecondaryButton("切左单板示教图", 122, 32);
-            btnSwitchTeachL1.Click += (s, e) => SelectAndPreviewAsset("teach_L_1", true);
+            _cmbTeachFault = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 176, Margin = new Padding(4, 6, 4, 4), Font = new Font("Microsoft YaHei UI", 8.25f) };
+            _cmbTeachFault.Items.AddRange(new object[]
+            {
+                "正常示教模拟图",
+                "故障: BLANK_IMAGE (验MATCH_FAILED)",
+                "故障: CAMERA_CAPTURE_FAILED"
+            });
+            _cmbTeachFault.SelectedIndex = 0;
 
-            Button btnSwitchTeachR1 = CreateSecondaryButton("切右单板示教图", 122, 32);
-            btnSwitchTeachR1.Click += (s, e) => SelectAndPreviewAsset("teach_R_1", true);
+            Button btnSwitchTeachL6 = CreateActionButton("3.A3 触发视觉左图定位 (6板·sim.locate)", ColorPrimary, 250, 32);
+            btnSwitchTeachL6.Click += async (s, e) => await SendSimTeachingLocateAsync("Left", "teach_L_6");
 
-            Button btnMockReqL = CreateActionButton("模拟视觉查左轴", Color.FromArgb(88, 66, 158), 124, 30);
-            btnMockReqL.Click += async (s, e) => await TriggerMockTeachPoseRequestAsync("Left");
+            Button btnSwitchTeachR6 = CreateActionButton("3.A4 触发视觉右图定位 (6板·sim.locate)", ColorPrimary, 250, 32);
+            btnSwitchTeachR6.Click += async (s, e) => await SendSimTeachingLocateAsync("Right", "teach_R_6");
 
-            Button btnMockLocL = CreateActionButton("模拟视觉左定位", Color.FromArgb(88, 66, 158), 124, 30);
-            btnMockLocL.Click += async (s, e) => await TriggerMockTeachLocateAsync("Left");
+            Button btnSwitchTeachL1 = CreateSecondaryButton("触发左单板定位 (1板)", 152, 30);
+            btnSwitchTeachL1.Click += async (s, e) => await SendSimTeachingLocateAsync("Left", "teach_L_1");
+
+            Button btnSwitchTeachR1 = CreateSecondaryButton("触发右单板定位 (1板)", 152, 30);
+            btnSwitchTeachR1.Click += async (s, e) => await SendSimTeachingLocateAsync("Right", "teach_R_1");
 
             wayAFlow.Controls.AddRange(new Control[]
             {
                 _lblTeachPosePending,
-                _btnTeachPoseReplyOk, _btnTeachPoseReplyFail, _chkAutoReplyTeachPose,
-                btnSwitchTeachL6, btnSwitchTeachR6, btnSwitchTeachL1, btnSwitchTeachR1, btnMockReqL, btnMockLocL
+                btnQueryLeftPose, btnQueryRightPose, _btnTeachPoseReplyOk, _btnTeachPoseReplyFail, _chkAutoReplyTeachPose,
+                CreateFieldLabel("示教图源:"), _cmbTeachFault,
+                btnSwitchTeachL6, btnSwitchTeachR6, btnSwitchTeachL1, btnSwitchTeachR1
             });
 
             // 方式 B：上位机主动发送 teaching.submit
-            GroupBox grpWayB = CreateStyledGroup("方式 B · 上位机主动推送远程示教 (teaching.submit → teaching.result)");
+            GroupBox grpWayB = CreateStyledGroup("方式 B · 上位机主动推送远程示教 (teaching.submit + 模拟图指令 → teaching.result)");
             FlowLayoutPanel wayBFlow = CreateWrappingFlow(grpWayB);
 
-            Button btnSubLNoCap = CreateActionButton("3.B1 推送左 R1 轴坐标 (仅记轴·不拍照)", ColorPrimary, 260, 34);
+            Button btnSubLNoCap = CreateActionButton("3.B1 推送左 R1 轴坐标 (仅记轴·不拍照)", ColorPrimary, 252, 34);
             btnSubLNoCap.Click += async (s, e) => await SendTeachingSubmitAsync("Left", captureImage: false);
 
-            Button btnSubRNoCap = CreateActionButton("3.B2 推送右 R2 轴坐标 (仅记轴·不拍照)", ColorPrimary, 260, 34);
+            Button btnSubRNoCap = CreateActionButton("3.B2 推送右 R2 轴坐标 (仅记轴·不拍照)", ColorPrimary, 252, 34);
             btnSubRNoCap.Click += async (s, e) => await SendTeachingSubmitAsync("Right", captureImage: false);
 
-            Button btnSubLCap = CreateActionButton("3.B3 左 R1 一键示教 (切图 + captureImage=true)", ColorSuccess, 296, 34);
+            Button btnSubLCap = CreateActionButton("3.B3 左 R1 一键示教 (6板模拟图+真解析)", ColorSuccess, 266, 34);
             btnSubLCap.Click += async (s, e) =>
             {
                 SelectAndPreviewAsset("teach_L_6", true);
-                await SendTeachingSubmitAsync("Left", captureImage: true);
+                await SendTeachingSubmitAsync("Left", captureImage: true, assetKey: "teach_L_6");
             };
 
-            Button btnSubRCap = CreateActionButton("3.B4 右 R2 一键示教 (切图 + captureImage=true)", ColorSuccess, 296, 34);
+            Button btnSubRCap = CreateActionButton("3.B4 右 R2 一键示教 (6板模拟图+真解析)", ColorSuccess, 266, 34);
             btnSubRCap.Click += async (s, e) =>
             {
                 SelectAndPreviewAsset("teach_R_6", true);
-                await SendTeachingSubmitAsync("Right", captureImage: true);
+                await SendTeachingSubmitAsync("Right", captureImage: true, assetKey: "teach_R_6");
             };
 
-            Button btnSubConflict = CreateSecondaryButton("3.B5 边界测试：Left + R2 轴号冲突 (验 PROTOCOL_INVALID)", 350, 32);
+            Button btnSubLCap1 = CreateSecondaryButton("左 R1 单板一键示教", 142, 30);
+            btnSubLCap1.Click += async (s, e) =>
+            {
+                SelectAndPreviewAsset("teach_L_1", true);
+                await SendTeachingSubmitAsync("Left", captureImage: true, assetKey: "teach_L_1");
+            };
+
+            Button btnSubRCap1 = CreateSecondaryButton("右 R2 单板一键示教", 142, 30);
+            btnSubRCap1.Click += async (s, e) =>
+            {
+                SelectAndPreviewAsset("teach_R_1", true);
+                await SendTeachingSubmitAsync("Right", captureImage: true, assetKey: "teach_R_1");
+            };
+
+            Button btnSubConflict = CreateSecondaryButton("3.B5 边界：Left + R2 冲突 (PROTOCOL_INVALID)", 296, 30);
             btnSubConflict.Click += async (s, e) => await SendTeachingConflictTestAsync();
 
-            wayBFlow.Controls.AddRange(new Control[] { btnSubLNoCap, btnSubRNoCap, btnSubLCap, btnSubRCap, btnSubConflict });
+            Button btnClearLeftTeach = CreateSecondaryButton("3.B6 清除左示教", 118, 30);
+            btnClearLeftTeach.Click += async (s, e) => await SendSimTeachingClearAsync("Left");
+
+            Button btnClearRightTeach = CreateSecondaryButton("清除右示教", 96, 30);
+            btnClearRightTeach.Click += async (s, e) => await SendSimTeachingClearAsync("Right");
+
+            Button btnClearAllTeach = CreateSecondaryButton("清除双侧示教", 108, 30);
+            btnClearAllTeach.Click += async (s, e) => await SendSimTeachingClearAsync("Both");
+
+            wayBFlow.Controls.AddRange(new Control[]
+            {
+                btnSubLNoCap, btnSubRNoCap, btnSubLCap, btnSubRCap, btnSubLCap1, btnSubRCap1,
+                btnSubConflict, btnClearLeftTeach, btnClearRightTeach, btnClearAllTeach
+            });
 
             // 示教状态反馈看板
             GroupBox grpTeachResult = CreateStyledGroup("左右示教状态反馈");
@@ -798,17 +874,28 @@ namespace Zm910aHostSimulator.Forms
             });
             _cmbInspRMode.SelectedIndex = 0;
 
+            _cmbInspFault = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 176, Margin = new Padding(4, 4, 6, 4), Font = new Font("Microsoft YaHei UI", 8.25f) };
+            _cmbInspFault.Items.AddRange(new object[]
+            {
+                "正常检测工况图",
+                "故障: BLANK_IMAGE (空料)",
+                "故障: CAMERA_CAPTURE_FAILED",
+                "故障: CAMERA_TIMEOUT"
+            });
+            _cmbInspFault.SelectedIndex = 0;
+
             pFlow.Controls.AddRange(new Control[]
             {
                 CreateFieldLabel("当前 R1(左):"), _nudInspRLeft,
                 CreateFieldLabel("当前 R2(右):"), _nudInspRRight,
                 CreateFieldLabel("期望板数:"), _nudInspExpectedCount,
                 _chkInspArchive,
-                CreateFieldLabel("R角模式:"), _cmbInspRMode
+                CreateFieldLabel("R角模式:"), _cmbInspRMode,
+                CreateFieldLabel("图源:"), _cmbInspFault
             });
 
-            // 2. 全工况一键切图 + 触发按钮区（自动折行，9 个按钮全部完整可见）
-            GroupBox grpTriggers = CreateStyledGroup("全工况一步触发按钮（自动切换对应模拟图 → 推送虚拟相机 → 发送 inspection.trigger）");
+            // 2. 全工况一键切图 + 触发按钮区（自动折行，全部按钮完整可见）
+            GroupBox grpTriggers = CreateStyledGroup("全工况一步触发按钮（随 inspection.trigger 携带精确模拟图指令 → 视觉工作站调图并真实 HALCON 解析）");
             FlowLayoutPanel tFlow = CreateWrappingFlow(grpTriggers);
 
             Button btnOk6 = CreateActionButton("4.1 6板全OK来料 (NONE)", ColorSuccess, 188, 34);
@@ -826,7 +913,7 @@ namespace Zm910aHostSimulator.Forms
             Button btnLargeAngle = CreateActionButton("4.5 大角度+跨±180° (+175°/-176°)", ColorPrimary, 238, 34);
             btnLargeAngle.Click += async (s, e) => await TriggerSceneInspectionAsync("insp_large_angle", 175.000, -176.000, 6);
 
-            Button btnCustom = CreateActionButton("4.6 按当前参数触发 (不切图)", Color.FromArgb(52, 73, 94), 192, 34);
+            Button btnCustom = CreateActionButton("4.6 按当前预览图与参数触发", Color.FromArgb(52, 73, 94), 192, 34);
             btnCustom.Click += async (s, e) => await SendInspectionTriggerAsync(_cmbInspRMode.SelectedIndex);
 
             Button btnInvalidSingleR = CreateSecondaryButton("4.7 边界：仅传左R (PROTOCOL_INVALID)", 246, 30);
@@ -838,10 +925,19 @@ namespace Zm910aHostSimulator.Forms
             Button btnConcurrentBusy = CreateSecondaryButton("4.9 并发双发 (验 BUSY 互斥)", 192, 30);
             btnConcurrentBusy.Click += async (s, e) => await SendConcurrentBusyInspectionTestAsync();
 
+            Button btnLegacySingleR = CreateSecondaryButton("4.10 v1.0 兼容单R触发 (currentR)", 216, 30);
+            btnLegacySingleR.Click += async (s, e) => await SendInspectionTriggerAsync(1);
+
+            Button btnFaultCap = CreateSecondaryButton("4.11 注入采图故障 (IMAGE_MISSING)", 224, 30);
+            btnFaultCap.Click += async (s, e) => await SendInspectionTriggerAsync(0, overrideFault: "CAMERA_CAPTURE_FAILED");
+
+            Button btnExternalImg = CreateSecondaryButton("4.12 选任意本地图触发检测...", 192, 30);
+            btnExternalImg.Click += async (s, e) => await TriggerCustomExternalImageInspectionAsync();
+
             tFlow.Controls.AddRange(new Control[]
             {
                 btnOk6, btnNgMark, btnMismatch, btnEmpty, btnLargeAngle, btnCustom,
-                btnInvalidSingleR, btnOmitR, btnConcurrentBusy
+                btnInvalidSingleR, btnOmitR, btnConcurrentBusy, btnLegacySingleR, btnFaultCap, btnExternalImg
             });
 
             // 3. 整帧摘要条
@@ -950,10 +1046,35 @@ namespace Zm910aHostSimulator.Forms
             _cmbAssetCategory.SelectedIndex = 0;
             _cmbAssetCategory.SelectedIndexChanged += (s, e) => RefreshAssetGrid();
 
-            Button btnPushSelected = CreateActionButton("推送选中图片到虚拟相机目录", ColorSuccess, 210, 30);
-            btnPushSelected.Click += (s, e) => PushSelectedAssetToFeed();
+            Button btnPushSelected = CreateActionButton("推送选中图到视觉视口 (sim.camera.frame)", ColorSuccess, 266, 30);
+            btnPushSelected.Click += async (s, e) => await PushSelectedAssetToFeedAndVisionAsync();
 
-            filterFlow.Controls.AddRange(new Control[] { CreateFieldLabel("资源分类筛选:"), _cmbAssetCategory, btnPushSelected });
+            _chkAutoPushFrameToVision = new CheckBox
+            {
+                Text = "选中即同步视觉视口",
+                Checked = false,
+                AutoSize = true,
+                Margin = new Padding(6, 8, 6, 4),
+                Font = new Font("Microsoft YaHei UI", 8.5f)
+            };
+
+            Button btnBrowseExternal = CreateSecondaryButton("浏览外部图推送视觉...", 152, 30);
+            btnBrowseExternal.Click += async (s, e) =>
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog
+                {
+                    Title = "选择本地图片并通过 sim.camera.frame 推送至视觉工作站",
+                    Filter = "图像文件 (*.png;*.bmp;*.jpg;*.jpeg)|*.png;*.bmp;*.jpg;*.jpeg|全部文件 (*.*)|*.*"
+                })
+                {
+                    if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                    _customExternalImagePath = dlg.FileName;
+                    DisplayPreviewImage(_customExternalImagePath, "自定义外部图像", _customExternalImagePath);
+                    if (_tcpClient.IsConnected) await SendSimCameraFrameAsync(null, _customExternalImagePath);
+                }
+            };
+
+            filterFlow.Controls.AddRange(new Control[] { CreateFieldLabel("资源分类筛选:"), _cmbAssetCategory, btnPushSelected, _chkAutoPushFrameToVision, btnBrowseExternal });
 
             _gridAssets = CreateStyledGrid();
             _gridAssets.Columns.Add("cat", "分类");
@@ -1200,7 +1321,9 @@ namespace Zm910aHostSimulator.Forms
                 ProtocolEnvelope hello = ProtocolEnvelope.Create(ProtocolMessageTypes.Hello);
                 hello.Data["role"] = "host";
                 hello.Data["station"] = _txtStationName.Text.Trim();
-                hello.Data["capabilities"] = new[] { "motion-xy-r1r2", "calibration-session-v1.1", "dual-r-inspection" };
+                hello.Data["simMode"] = true;
+                hello.Data["simResourcePackRoot"] = _feedBridge.ResourcePackRoot;
+                hello.Data["capabilities"] = new[] { "motion-xy-r1r2", "calibration-session-v1.1", "dual-r-inspection", "sim-image-trigger-v1.1" };
                 _lastSentMessageId = hello.MessageId;
 
                 Stopwatch sw = Stopwatch.StartNew();
@@ -1357,6 +1480,10 @@ namespace Zm910aHostSimulator.Forms
             {
                 HandleIncomingInspectionResult(env);
             }
+            else if (type == ProtocolMessageTypes.SimAck)
+            {
+                HandleIncomingSimAck(env);
+            }
             else if (type == ProtocolMessageTypes.Error)
             {
                 string code = ProtocolDataHelper.GetString(env.Data, "code");
@@ -1375,18 +1502,45 @@ namespace Zm910aHostSimulator.Forms
             bool calReady = ProtocolDataHelper.GetBool(data, "calibrationReady");
             bool inspEn = ProtocolDataHelper.GetBool(data, "inspectionEnabled");
             string proto = ProtocolDataHelper.GetString(data, "protocolVersion", "1.1");
+            bool simMode = ProtocolDataHelper.GetBool(data, "simulationMode", false);
+            string camProvider = ProtocolDataHelper.GetString(data, "cameraProvider", "");
+            bool lTpl = ProtocolDataHelper.GetBool(data, "leftTemplateReady", false);
+            bool rTpl = ProtocolDataHelper.GetBool(data, "rightTemplateReady", false);
+            bool pTpl = ProtocolDataHelper.GetBool(data, "positioningTemplateReady", false);
+            bool lCal = ProtocolDataHelper.GetBool(data, "leftCalibrated", false);
+            bool rCal = ProtocolDataHelper.GetBool(data, "rightCalibrated", false);
+            bool lTeach = ProtocolDataHelper.GetBool(data, "leftTeachingComplete", false);
+            bool rTeach = ProtocolDataHelper.GetBool(data, "rightTeachingComplete", false);
 
             UpdateStatusPill(_pillReady, ready ? "Ready: OK" : "Ready: NO", ready, ColorSuccess, ColorWarning);
             UpdateStatusPill(_pillCamConn, camConn ? "相机: 在线" : "相机: 离线", camConn, ColorSuccess, ColorDanger);
             UpdateStatusPill(_pillCalReady, calReady ? "标定就绪: 是" : "标定就绪: 否", calReady, ColorSuccess, ColorMuted);
             UpdateStatusPill(_pillInspEn, inspEn ? "检测: 开" : "检测: 关", inspEn, ColorSuccess, ColorMuted);
+            if (_pillSimMode != null)
+            {
+                UpdateStatusPill(_pillSimMode, simMode ? "仿真: " + (string.IsNullOrEmpty(camProvider) ? "Simulated" : camProvider) : "模式: 物理", simMode, Color.FromArgb(14, 116, 144), ColorMuted);
+            }
+            if (_pillTemplates != null)
+            {
+                bool allTpl = lTpl && rTpl && pTpl;
+                UpdateStatusPill(_pillTemplates,
+                    string.Format(CultureInfo.InvariantCulture, "模板: L{0} R{1} P{2}", lTpl ? "✓" : "×", rTpl ? "✓" : "×", pTpl ? "✓" : "×"),
+                    allTpl, ColorSuccess, ColorWarning);
+            }
+
+            if (_chkRemoteCamEn != null) _chkRemoteCamEn.Checked = camEn;
+            if (_chkRemoteCamConn != null) _chkRemoteCamConn.Checked = camConn;
+            if (_chkRemoteCalEn != null) _chkRemoteCalEn.Checked = calEn;
+            if (_chkRemoteInspEn != null) _chkRemoteInspEn.Checked = inspEn;
 
             _lblVisionStatusDetail.Text = string.Format(
                 CultureInfo.InvariantCulture,
-                "最近同步来源：{0}   协议版本：v{1}\n" +
-                "• ready = {2}   |   cameraEnabled = {3}   |   cameraConnected = {4}\n" +
-                "• calibrationEnabled = {5}   |   calibrationReady = {6}   |   inspectionEnabled = {7}",
-                source, proto, ready, camEn, camConn, calEn, calReady, inspEn);
+                "最近同步来源：{0}   协议版本：v{1}   相机驱动：{2} (simulationMode={3})\n" +
+                "• ready = {4}   |   cameraEnabled = {5}   |   cameraConnected = {6}   |   calibrationEnabled = {7}   |   calibrationReady = {8}   |   inspectionEnabled = {9}\n" +
+                "• 模板就绪：左标定={10} / 右标定={11} / 定位={12}   |   标定结果：左={13} / 右={14}   |   示教完成：左={15} / 右={16}",
+                source, proto, string.IsNullOrWhiteSpace(camProvider) ? "—" : camProvider, simMode,
+                ready, camEn, camConn, calEn, calReady, inspEn,
+                lTpl, rTpl, pTpl, lCal, rCal, lTeach, rTeach);
         }
 
         // ==================== 步骤 2：14 点标定逐点交互 ====================
@@ -1616,9 +1770,14 @@ namespace Zm910aHostSimulator.Forms
             {
                 AddSystemLog("已切换预览第 " + pointNumber + " 点标定图；注意：视觉当前正在等待的是第 " + _pendingCalMove.PointNumber + " 点到位应答。");
             }
+            else if (_tcpClient.IsConnected)
+            {
+                // 无挂起 move.request 时，直接发送 sim.calibration.trigger.point 驱动视觉工作站调用该点模拟图并用真实 HALCON 解析
+                await SendSimCalibrationTriggerPointAsync(nozzle, pointNumber);
+            }
             else
             {
-                AddSystemLog("已预览并同步 " + NozzleAxisHelper.GetDisplayName(nozzle) + " 第 " + pointNumber + " 点模拟图（当前无挂起标定运动请求）。");
+                AddSystemLog("已预览 " + NozzleAxisHelper.GetDisplayName(nozzle) + " 第 " + pointNumber + " 点模拟图（未连接视觉工作站）。");
             }
         }
 
@@ -1658,10 +1817,11 @@ namespace Zm910aHostSimulator.Forms
             arrived.Data["x"] = x;
             arrived.Data["y"] = y;
             arrived.Data["r"] = r;
+            AttachSimImageDirective(arrived, asset, GetSelectedFaultCode(_cmbCalFault));
 
             _lastSentMessageId = arrived.MessageId;
             await _tcpClient.SendAsync(arrived);
-            _lblCalPendingBanner.Text = "已回复第 " + info.PointNumber + " 点到位 (motion.arrived)，等待视觉拍照定位并返回 calibration.point.result ...";
+            _lblCalPendingBanner.Text = "已回复第 " + info.PointNumber + " 点到位 (motion.arrived + 模拟图指令)，等待视觉调用模拟图并真实 HALCON 解析...";
             _lblCalPendingBanner.BackColor = Color.FromArgb(224, 244, 234);
             UpdatePendingActionButtons();
         }
@@ -1723,6 +1883,7 @@ namespace Zm910aHostSimulator.Forms
             double ang = ProtocolDataHelper.GetDouble(env.Data, "imageAngle");
             double score = ProtocolDataHelper.GetDouble(env.Data, "score");
             string status = ProtocolDataHelper.GetString(env.Data, "status");
+            string simImg = ProtocolDataHelper.GetString(env.Data, "simImageUsed");
 
             if (pt >= 1 && pt <= 14)
             {
@@ -1735,7 +1896,9 @@ namespace Zm910aHostSimulator.Forms
                     r.Cells[2].Value = string.Format(CultureInfo.InvariantCulture, "{0:0.000}, {1:0.000}, {2:0.000}°", mx, my, mr);
                     r.Cells[3].Value = string.Format(CultureInfo.InvariantCulture, "{0:0.00}, {1:0.00}, {2:0.00}°", row, col, ang);
                     r.Cells[4].Value = score.ToString("0.000", CultureInfo.InvariantCulture);
-                    r.Cells[5].Value = ok ? "成功" : status;
+                    r.Cells[5].Value = ok
+                        ? (string.IsNullOrWhiteSpace(simImg) ? "成功" : "OK · " + Path.GetFileName(simImg))
+                        : status;
                 }
             }
         }
@@ -1838,7 +2001,7 @@ namespace Zm910aHostSimulator.Forms
             UpdatePendingActionButtons();
         }
 
-        private async Task SendTeachingSubmitAsync(string nozzle, bool captureImage)
+        private async Task SendTeachingSubmitAsync(string nozzle, bool captureImage, string assetKey = null)
         {
             if (!_tcpClient.IsConnected) { AddErrorLog("请先连接视觉端。"); return; }
 
@@ -1855,6 +2018,13 @@ namespace Zm910aHostSimulator.Forms
             submit.Data["y"] = ProtocolDataHelper.Round3(y);
             submit.Data["r"] = ProtocolDataHelper.Round3(r);
             submit.Data["captureImage"] = captureImage;
+            if (captureImage)
+            {
+                string key = string.IsNullOrWhiteSpace(assetKey)
+                    ? (normalized == "Right" ? "teach_R_6" : "teach_L_6")
+                    : assetKey;
+                AttachSimImageDirective(submit, _feedBridge.FindByKey(key), GetSelectedFaultCode(_cmbTeachFault));
+            }
 
             SetVirtualAxis(x, y, normalized == "Left" ? r : _axisR1, normalized == "Right" ? r : _axisR2, "发送远程示教 " + axisR);
             _lastSentMessageId = submit.MessageId;
@@ -1891,11 +2061,15 @@ namespace Zm910aHostSimulator.Forms
             bool hasMach = ProtocolDataHelper.GetBool(env.Data, "hasMachinePose", ok);
             bool hasImg = ProtocolDataHelper.GetBool(env.Data, "hasImagePose", score > 0);
             bool complete = ProtocolDataHelper.GetBool(env.Data, "teachingComplete", ok && hasImg);
+            string simImg = ProtocolDataHelper.GetString(env.Data, "simImageUsed");
+            string simEng = ProtocolDataHelper.GetString(env.Data, "simEngine");
 
             string summary = string.Format(
                 CultureInfo.InvariantCulture,
-                "{0} ({1}): success={2}, code={3}, complete={4} (轴={5}, 图={6}) | 机械=({7:0.000}, {8:0.000}, {9:0.000}°) | 图像=({10:0.00}, {11:0.00}, {12:0.00}°, score={13:0.000}) | {14}",
-                nozzle == "Right" ? "右吸嘴" : "左吸嘴", axisR, ok, errCode, complete, hasMach, hasImg, mx, my, mr, row, col, ang, score, msg);
+                "{0} ({1}): success={2}, code={3}, complete={4} (轴={5}, 图={6}) | 机械=({7:0.000}, {8:0.000}, {9:0.000}°) | 图像=({10:0.00}, {11:0.00}, {12:0.00}°, score={13:0.000}){14} | {15}",
+                nozzle == "Right" ? "右吸嘴" : "左吸嘴", axisR, ok, errCode, complete, hasMach, hasImg, mx, my, mr, row, col, ang, score,
+                string.IsNullOrWhiteSpace(simImg) ? "" : " | 图=" + Path.GetFileName(simImg) + (string.IsNullOrWhiteSpace(simEng) ? "" : " [" + simEng + "]"),
+                msg);
 
             Label target = nozzle == "Right" ? _lblTeachStatusRight : _lblTeachStatusLeft;
             target.Text = summary;
@@ -1937,7 +2111,7 @@ namespace Zm910aHostSimulator.Forms
             await SendInspectionTriggerAsync(0);
         }
 
-        private async Task SendInspectionTriggerAsync(int rModeIndex)
+        private async Task SendInspectionTriggerAsync(int rModeIndex, string overrideFault = null, string explicitExternalPath = null)
         {
             if (!_tcpClient.IsConnected) { AddErrorLog("请先连接视觉端。"); return; }
 
@@ -1962,6 +2136,9 @@ namespace Zm910aHostSimulator.Forms
 
             if (expected > 0) trigger.Data["expectedCount"] = expected;
             trigger.Data["archiveImage"] = _chkInspArchive.Checked;
+
+            string fault = overrideFault ?? GetSelectedFaultCode(_cmbInspFault);
+            AttachSimImageDirective(trigger, _feedBridge.CurrentAsset, fault, explicitExternalPath);
 
             _lastSentMessageId = trigger.MessageId;
             await _tcpClient.SendAsync(trigger);
@@ -1989,11 +2166,15 @@ namespace Zm910aHostSimulator.Forms
             double elapsed = ProtocolDataHelper.GetDouble(env.Data, "elapsedMilliseconds");
             double matchMs = ProtocolDataHelper.GetDouble(env.Data, "matchElapsedMilliseconds");
             double blobMs = ProtocolDataHelper.GetDouble(env.Data, "blobElapsedMilliseconds");
+            string simImg = ProtocolDataHelper.GetString(env.Data, "simImageUsed");
+            string simEng = ProtocolDataHelper.GetString(env.Data, "simEngine");
 
             _lblInspSummary.Text = string.Format(
                 CultureInfo.InvariantCulture,
-                "errorCode={0} | executed={1} success={2} pass={3} mapped={4} | 板数={5}/{6} | 耗时={7:0.0}ms (定位{8:0.0} + Blob{9:0.0}) | {10}",
-                errCode, executed, success, pass, mapped, actCnt, expCnt, elapsed, matchMs, blobMs, msg);
+                "errorCode={0} | executed={1} success={2} pass={3} mapped={4} | 板数={5}/{6} | 耗时={7:0.0}ms (定位{8:0.0}+Blob{9:0.0}){10} | {11}",
+                errCode, executed, success, pass, mapped, actCnt, expCnt, elapsed, matchMs, blobMs,
+                string.IsNullOrWhiteSpace(simImg) ? "" : " | 图=" + Path.GetFileName(simImg) + (string.IsNullOrWhiteSpace(simEng) ? "" : " [" + simEng + "]"),
+                msg);
             _lblInspSummary.BackColor = pass
                 ? Color.FromArgb(216, 245, 226)
                 : (success ? Color.FromArgb(255, 243, 205) : Color.FromArgb(252, 228, 230));
@@ -2062,17 +2243,28 @@ namespace Zm910aHostSimulator.Forms
         {
             if (_gridAssets.SelectedRows.Count == 0) return;
             ResourceImageAsset asset = _gridAssets.SelectedRows[0].Tag as ResourceImageAsset;
-            if (asset != null) SelectAndPreviewAsset(asset, false);
+            if (asset != null)
+            {
+                SelectAndPreviewAsset(asset, false);
+                if (_chkAutoPushFrameToVision != null && _chkAutoPushFrameToVision.Checked && _tcpClient.IsConnected)
+                {
+                    _ = SendSimCameraFrameAsync(asset);
+                }
+            }
         }
 
-        private void PushSelectedAssetToFeed()
+        private async Task PushSelectedAssetToFeedAndVisionAsync()
         {
             if (_gridAssets.SelectedRows.Count == 0) return;
             ResourceImageAsset asset = _gridAssets.SelectedRows[0].Tag as ResourceImageAsset;
             if (asset != null)
             {
                 SelectAndPreviewAsset(asset, true);
-                AddSystemLog("已推送图片至虚拟相机目录 (" + _feedBridge.ActiveFeedDirectory + "): " + asset.RelativePath);
+                AddSystemLog("已同步图片至虚拟相机目录 (" + _feedBridge.ActiveFeedDirectory + "): " + asset.RelativePath);
+                if (_tcpClient.IsConnected)
+                {
+                    await SendSimCameraFrameAsync(asset);
+                }
             }
         }
 
@@ -2268,18 +2460,32 @@ namespace Zm910aHostSimulator.Forms
             }
             if (t == ProtocolMessageTypes.MotionArrived)
             {
-                return string.Format(CultureInfo.InvariantCulture, "pt={0}, pos=({1:0.###},{2:0.###},{3:0.###}°)",
+                string simKey = ProtocolDataHelper.GetString(env.Data, "simImageKey");
+                return string.Format(CultureInfo.InvariantCulture, "pt={0}, pos=({1:0.###},{2:0.###},{3:0.###}°){4}",
                     ProtocolDataHelper.GetInt(env.Data, "pointNumber"),
                     ProtocolDataHelper.GetDouble(env.Data, "x"),
                     ProtocolDataHelper.GetDouble(env.Data, "y"),
-                    ProtocolDataHelper.GetDouble(env.Data, "r"));
+                    ProtocolDataHelper.GetDouble(env.Data, "r"),
+                    string.IsNullOrWhiteSpace(simKey) ? "" : ", img=" + simKey);
+            }
+            if (t == ProtocolMessageTypes.SimCalibrationTriggerPoint)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "{0} pt={1}, pos=({2:0.###},{3:0.###},{4:0.###}°), img={5}",
+                    ProtocolDataHelper.GetString(env.Data, "axisR"),
+                    ProtocolDataHelper.GetInt(env.Data, "pointNumber"),
+                    ProtocolDataHelper.GetDouble(env.Data, "x"),
+                    ProtocolDataHelper.GetDouble(env.Data, "y"),
+                    ProtocolDataHelper.GetDouble(env.Data, "r"),
+                    ProtocolDataHelper.GetString(env.Data, "simImageKey"));
             }
             if (t == ProtocolMessageTypes.CalibrationPointResult)
             {
-                return string.Format(CultureInfo.InvariantCulture, "pt={0}, ok={1}, score={2:0.000}",
+                string simUsed = ProtocolDataHelper.GetString(env.Data, "simImageUsed");
+                return string.Format(CultureInfo.InvariantCulture, "pt={0}, ok={1}, score={2:0.000}{3}",
                     ProtocolDataHelper.GetInt(env.Data, "pointNumber"),
                     ProtocolDataHelper.GetBool(env.Data, "success"),
-                    ProtocolDataHelper.GetDouble(env.Data, "score"));
+                    ProtocolDataHelper.GetDouble(env.Data, "score"),
+                    string.IsNullOrWhiteSpace(simUsed) ? "" : ", img=" + Path.GetFileName(simUsed));
             }
             if (t == ProtocolMessageTypes.CalibrationCompleted)
             {
@@ -2289,21 +2495,50 @@ namespace Zm910aHostSimulator.Forms
                     ProtocolDataHelper.GetString(env.Data, "errorCode"),
                     ProtocolDataHelper.GetInt(env.Data, "rmsScore"));
             }
+            if (t == ProtocolMessageTypes.InspectionTrigger)
+            {
+                string simKey = ProtocolDataHelper.GetString(env.Data, "simImageKey");
+                return string.Format(CultureInfo.InvariantCulture, "exp={0}{1}",
+                    ProtocolDataHelper.GetInt(env.Data, "expectedCount"),
+                    string.IsNullOrWhiteSpace(simKey) ? "" : ", img=" + simKey);
+            }
             if (t == ProtocolMessageTypes.InspectionResult)
             {
-                return string.Format(CultureInfo.InvariantCulture, "code={0}, pass={1}, boards={2}/{3}",
+                string simUsed = ProtocolDataHelper.GetString(env.Data, "simImageUsed");
+                return string.Format(CultureInfo.InvariantCulture, "code={0}, pass={1}, boards={2}/{3}{4}",
                     ProtocolDataHelper.GetString(env.Data, "errorCode"),
                     ProtocolDataHelper.GetBool(env.Data, "pass"),
                     ProtocolDataHelper.GetInt(env.Data, "actualCount"),
-                    ProtocolDataHelper.GetInt(env.Data, "expectedCount"));
+                    ProtocolDataHelper.GetInt(env.Data, "expectedCount"),
+                    string.IsNullOrWhiteSpace(simUsed) ? "" : ", img=" + Path.GetFileName(simUsed));
             }
             if (t == ProtocolMessageTypes.TeachingResult)
             {
-                return string.Format(CultureInfo.InvariantCulture, "{0}, ok={1}, code={2}, complete={3}",
+                string simUsed = ProtocolDataHelper.GetString(env.Data, "simImageUsed");
+                return string.Format(CultureInfo.InvariantCulture, "{0}, ok={1}, code={2}, complete={3}{4}",
                     ProtocolDataHelper.GetString(env.Data, "nozzle"),
                     ProtocolDataHelper.GetBool(env.Data, "success"),
                     ProtocolDataHelper.GetString(env.Data, "errorCode"),
-                    ProtocolDataHelper.GetBool(env.Data, "teachingComplete"));
+                    ProtocolDataHelper.GetBool(env.Data, "teachingComplete"),
+                    string.IsNullOrWhiteSpace(simUsed) ? "" : ", img=" + Path.GetFileName(simUsed));
+            }
+            if (t == ProtocolMessageTypes.SimAck)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "act={0}, ok={1}, code={2}: {3}",
+                    ProtocolDataHelper.GetString(env.Data, "action"),
+                    ProtocolDataHelper.GetBool(env.Data, "success"),
+                    ProtocolDataHelper.GetString(env.Data, "errorCode"),
+                    ProtocolDataHelper.GetString(env.Data, "message"));
+            }
+            if (t.StartsWith("sim.", StringComparison.Ordinal))
+            {
+                string simKey = ProtocolDataHelper.GetString(env.Data, "simImageKey");
+                string act = ProtocolDataHelper.GetString(env.Data, "action");
+                string noz = ProtocolDataHelper.GetString(env.Data, "nozzle");
+                return string.Format(CultureInfo.InvariantCulture, "{0}{1}{2}",
+                    string.IsNullOrWhiteSpace(act) ? "" : "act=" + act + " ",
+                    string.IsNullOrWhiteSpace(noz) ? "" : "nozzle=" + noz + " ",
+                    string.IsNullOrWhiteSpace(simKey) ? "" : "img=" + simKey).Trim();
             }
             if (t == ProtocolMessageTypes.Error)
             {

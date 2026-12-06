@@ -30,6 +30,18 @@ namespace Zm910aHostSimulator.Protocol
         public const string TeachingResult = "teaching.result";
         public const string TeachingPoseRequest = "teaching.pose.request";
         public const string TeachingPoseResponse = "teaching.pose.response";
+
+        // 论文仿真联调专用扩展协议（仅论文分支使用，不计入生产主仓）
+        public const string SimConfig = "sim.config";
+        public const string SimBootstrap = "sim.bootstrap";
+        public const string SimCameraFrame = "sim.camera.frame";
+        public const string SimCalibrationStart = "sim.calibration.start";
+        public const string SimCalibrationTriggerPoint = "sim.calibration.trigger.point";
+        public const string SimCalibrationSolve = "sim.calibration.solve";
+        public const string SimTeachingPoseQuery = "sim.teaching.pose.query";
+        public const string SimTeachingLocate = "sim.teaching.locate";
+        public const string SimTeachingClear = "sim.teaching.clear";
+        public const string SimAck = "sim.ack";
     }
 
     /// <summary>

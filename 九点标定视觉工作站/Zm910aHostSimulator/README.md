@@ -55,12 +55,14 @@ msbuild Zm910aHostSimulator.sln /t:Build /p:Configuration=Release
 
 ---
 
-## 四、与真实视觉工作站 (`NinePointRotationCalibration.Station`) 联调步骤
+## 四、与论文仿真版视觉工作站 (`NinePointRotationCalibration_Sim`) 全链路联调步骤
 
-1. 启动 `NinePointRotationCalibration.Station`（默认监听 `0.0.0.0:9100`）；如使用海康 MVS 虚拟相机，将虚拟相机图源目录指向 `ResourcePack\ActiveCameraFeed\`。
-2. 在视觉工作站分别导入 `cal_L_00_template_ref.png`（左标定模板）、`cal_R_00_template_ref.png`（右标定模板）、`teach_00_positioning_template_ref.png`（PCB 定位模板 + 检测 ROI）。
-3. 启动 `Zm910aHostSimulator.exe`，按界面页签依次操作：
-   - **① 建连与心跳**：点 `1.1 建立 TCP 连接` → `1.2 发送握手 system.hello` → `1.4 开启 2s 自动心跳`。
-   - **② 14点标定交互**：在视觉工作站点击「自动标定」→ 模拟器高亮提示后点 `2.1 同意启动标定` → 依次点击 `点01` ~ `点14`（或 `2.3 回复当前等待点到位`）完成 14 点标定并查看 RMS 精度。
-   - **③ 左右示教交互**：支持在视觉工作站点击「记录轴坐标」由模拟器点 `3.A1 回复实时轴坐标` 再切换清晰示教图完成两步示教；或直接点 `3.B3 / 3.B4` 远程一键示教。
-   - **④ 生产检测触发**：依次点击 `4.1` ~ `4.9`，观察每块板 `hasManualMark` 与左(`R1`)/右(`R2`)双吸嘴精确取料坐标。
+> 完整仿真协议规范与实测数据详见上级目录 [`论文仿真联调协议与操作说明.md`](../论文仿真联调协议与操作说明.md)。
+
+1. 启动 `Zm910aHostSimulator.exe`，点击顶部栏 **「启动仿真视觉(9100)」**（或直接启动 `..\NinePointRotationCalibration_Sim\src\NinePointRotationCalibration.Station\bin\Release\NinePointRotationCalibration.Station.exe`）。视觉工作站默认启用 **「模拟相机 (Sim / 协议驱动)」** 并自动用真实 HALCON 初始化左/右标定与定位模板。
+2. 按界面页签依次操作（每次触发均随 TCP 报文携带精确模拟图指令，视觉工作站自动调用对应模拟图并经真实 HALCON 引擎解析）：
+   - **① 建连与心跳**：点 `1.1 建立 TCP 连接` → `1.2 发送握手 system.hello`（自动同步 `ResourcePack` 路径）→ `1.4 开启 2s 自动心跳`；可用 `1.7` ~ `1.9` 及开关区远端控制视觉工作站。
+   - **② 14点标定交互**：支持点 `2.0A 触发视觉发起14点标定` 走标准双向握手，或直接依次点 `点01` ~ `点14`（`sim.calibration.trigger.point`）+ `2.6 触发视觉求解并保存`（或 `2.0B 一键逐点触发14点+求解`），含故障注入与旧标定保护测试。
+   - **③ 左右示教交互**：支持方式 A（`3.A0 触发视觉查轴` → `3.A1 回复轴坐标` → `3.A3/3.A4 触发视觉图定位`）与方式 B（`3.B1~3.B4` 远程示教、`3.B5` 冲突测试、`3.B6` 清除示教）。
+   - **④ 生产检测触发**：依次点击 `4.1` ~ `4.12`，观察视觉工作站实时切换对应模拟图并完成真实 HALCON 多板定位、白叉 Blob 检出与左(`R1`)/右(`R2`)双吸嘴精确取料坐标映射。
+   - **⑤ 资源包与虚拟相机**：支持一键通过 `sim.camera.frame` 将任意资源图或本地外部图推送到视觉工作站主视口预览。

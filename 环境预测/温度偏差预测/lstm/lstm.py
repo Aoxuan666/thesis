@@ -35,7 +35,7 @@ encodings = ['utf-8', 'gbk', 'gb2312', 'gb18030', 'latin1']  # 依次尝试的�
 data = None  # 初始化数据变量为空，便于后续判断是否成功读取
 for enc in encodings:  # 遍历每种候选编码尝试读取训练数据
     try:
-        data = pd.read_csv('温湿度数据.csv', encoding=enc)  # 用当前编码读取训练数据 CSV
+        data = pd.read_csv('../../data/温湿度数据.csv', encoding=enc)  # 用当前编码读取训练数据 CSV
         print(f"成功使用 {enc} 编码加载训练数据")  # 读取成功时打印实际生效的编码
         break  # 读取成功后跳出循环，不再尝试后续编码
     except (UnicodeDecodeError, UnicodeError):  # 若当前编码解码失败则捕获异常
@@ -603,7 +603,7 @@ print("模型已保存: Model_LSTM_pytorch.pth")  # 打印保存成功提示
 
 # ===================== 新数据预测 =====================
 print("\n开始处理新数据...")  # 提示开始处理独立的新数据集
-new_data = pd.read_csv('部分温湿度数据.csv')  # 读取新采集的温湿度数据 CSV
+new_data = pd.read_csv('../../data/部分温湿度数据.csv', encoding='gbk')  # 读取新采集的温湿度数据 CSV
 new_data['timestamp'] = pd.to_datetime(new_data.index * 5, unit='m',
                                        origin=pd.Timestamp('2025/6/21 0:04'))  # 按 5 分钟步长、指定起始时刻生成时间戳
 

@@ -480,7 +480,7 @@ def wavelet_decompose_sliding(data, target_col='THI', wavelet='db4', level=3, wi
 
 # ===================== 数据加载 =====================
 print("\n加载测试数据...")  # 提示开始读取测试数据
-data = pd.read_csv('部分温湿度数据.csv', encoding='gbk')  # 以 gbk 编码读取测试数据 CSV
+data = pd.read_csv('../data/部分温湿度数据.csv', encoding='gbk')  # 以 gbk 编码读取测试数据 CSV
 data['timestamp'] = pd.to_datetime(data.index * 5, unit='m', origin=pd.Timestamp('2024/4/27 16:09'))  # 以索引×5分钟生成时间戳
 
 features = ['日龄', 'THI', '当前温度', '目标温度']  # 定义候选特征列名列表
@@ -501,12 +501,12 @@ print(f"数据形状: {data.shape}")  # 打印清洗后数据的行列数
 
 # ===================== 模型配置 =====================
 models_config = [  # 定义待对比模型的配置列表（名称、权重路径、绘图颜色与线型）
-    {'name': 'LSTM', 'path': 'pth新/Model_LSTM_pytorch.pth', 'color': '#FFA500', 'linestyle': '--'},  # LSTM 模型配置
-    {'name': 'TCN', 'path': 'pth新/Model_TCN_pytorch.pth', 'color': '#00CED1', 'linestyle': '--'},  # TCN 模型配置
-    {'name': 'GRU', 'path': 'pth新/Model_GRU_pytorch.pth', 'color': '#4169E1', 'linestyle': '--'},  # GRU 模型配置
-    {'name': 'GRU–ECA', 'path': 'pth新/Model_GRUECA_pytorch.pth', 'color': '#32CD32', 'linestyle': '--'},  # GRU–ECA 模型配置
-    {'name': 'GRU–Wavelet', 'path': 'pth新/Model_GRUWavelet_pytorch.pth', 'color': '#8B008B', 'linestyle': '--'},  # GRU–Wavelet 模型配置
-    {'name': 'GRU–Wavelet–ECA', 'path': 'pth新/Model_GRUWavelet_no_leakage_pytorch.pth', 'color': '#DC143C', 'linestyle': '--'},  # GRU–Wavelet–ECA 模型配置
+    {'name': 'LSTM', 'path': 'lstm/Model_LSTM_pytorch.pth', 'color': '#FFA500', 'linestyle': '--'},  # LSTM 模型配置
+    {'name': 'TCN', 'path': 'tcn/Model_TCN_pytorch.pth', 'color': '#00CED1', 'linestyle': '--'},  # TCN 模型配置
+    {'name': 'GRU', 'path': 'gru/Model_GRU_pytorch.pth', 'color': '#4169E1', 'linestyle': '--'},  # GRU 模型配置
+    {'name': 'GRU–ECA', 'path': 'gru+eca/Model_GRUECA_pytorch.pth', 'color': '#32CD32', 'linestyle': '--'},  # GRU–ECA 模型配置
+    {'name': 'GRU–Wavelet', 'path': 'gru+小波/Model_GRUWavelet_pytorch.pth', 'color': '#8B008B', 'linestyle': '--'},  # GRU–Wavelet 模型配置
+    {'name': 'GRU–Wavelet–ECA', 'path': 'Model_GRUWavelet_no_leakage_pytorch.pth', 'color': '#DC143C', 'linestyle': '--'},  # GRU–Wavelet–ECA 模型配置
 ]
 # ===================== 加载模型并预测 =====================
 predictions = {}  # 初始化字典，保存每个模型的预测结果与真实值
@@ -554,7 +554,7 @@ for model_cfg in models_config:  # 遍历模型配置，逐个加载并预测
         # 归一化特征
         if feature_scaler is None:  # 若 checkpoint 未保存特征归一化器
             print(f"  警告：feature_scaler 为 None，需要重新创建")  # 打印警告
-            train_data = pd.read_csv('温湿度数据.csv', encoding='gbk')  # 重新读取训练数据以拟合归一化器
+            train_data = pd.read_csv('../data/温湿度数据.csv', encoding='gbk')  # 重新读取训练数据以拟合归一化器
             feature_scaler = MinMaxScaler()  # 新建特征归一化器
             target_scaler = MinMaxScaler()  # 新建目标归一化器
             

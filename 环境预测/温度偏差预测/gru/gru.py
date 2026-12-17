@@ -39,7 +39,7 @@ encodings = ['utf-8', 'gbk', 'gb2312', 'gb18030', 'latin1']  # 按优先级排�
 data = None  # 初始化数据变量为空，用于标记是否读取成功
 for enc in encodings:  # 遍历每一种候选编码
     try:  # 进入 try 块，捕获解码异常
-        data = pd.read_csv('温湿度数据.csv', encoding=enc)  # 用当前编码读取温湿度训练数据 CSV
+        data = pd.read_csv('../../data/温湿度数据.csv', encoding=enc)  # 用当前编码读取温湿度训练数据 CSV
         print(f"成功使用 {enc} 编码加载训练数据")  # 打印成功读取所使用的编码
         break  # 读取成功则不再尝试其他编码
     except (UnicodeDecodeError, UnicodeError):  # 捕获 Unicode 解码相关异常
@@ -537,7 +537,7 @@ print("模型已保存:Model_GRU_pytorch.pth")  # 打印模型保存成功提示
 
 # ===================== 新数据预测 =====================
 print("\n开始处理新数据...")  # 提示开始处理新数据
-new_data = pd.read_csv('部分温湿度数据.csv')  # 读取待预测的新温湿度数据 CSV
+new_data = pd.read_csv('../../data/部分温湿度数据.csv', encoding='gbk')  # 读取待预测的新温湿度数据 CSV
 new_data['timestamp'] = pd.to_datetime(new_data.index * 5, unit='m',  # 按每步 5 分钟、起点 2025/6/21 0:04 构造新数据时间戳
                                        origin=pd.Timestamp('2025/6/21 0:04'))  # 时间戳构造参数续行
 

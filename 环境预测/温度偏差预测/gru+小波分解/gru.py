@@ -36,7 +36,7 @@ encodings = ['utf-8', 'gbk', 'gb2312', 'gb18030', 'latin1']  # 候选编码列�
 data = None  # 初始化数据变量为空
 for enc in encodings:  # 遍历候选编码列表
     try:  # 尝试用当前编码读取
-        data = pd.read_csv('温湿度数据.csv', encoding=enc)  # 以当前编码读取训练数据 CSV
+        data = pd.read_csv('../../data/温湿度数据.csv', encoding=enc)  # 以当前编码读取训练数据 CSV
         print(f"成功使用 {enc} 编码加载训练数据")  # 打印成功使用的编码
         break  # 读取成功后跳出循环
     except (UnicodeDecodeError, UnicodeError):  # 捕获解码异常
@@ -682,7 +682,7 @@ print("模型已保存: Model_GRUWavelet_pytorch.pth")  # 打印模型保存路�
 
 # ===================== 新数据预测 =====================
 print("\n开始处理新数据...")  # 提示开始处理新数据
-new_data = pd.read_csv('部分温湿度数据.csv')  # 读取新采集的温湿度数据 CSV
+new_data = pd.read_csv('../../data/部分温湿度数据.csv', encoding='gbk')  # 读取新采集的温湿度数据 CSV
 new_data['timestamp'] = pd.to_datetime(new_data.index * 5, unit='m',  # 按索引乘以 5 分钟并给定起始时间构造新数据时间列
                                        origin=pd.Timestamp('2025/6/21 0:04'))
 

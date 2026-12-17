@@ -577,8 +577,8 @@ plt.rcParams['axes.unicode_minus'] = False  # 正常显示负号
 
 
 # ===================== 参数配置 =====================
-TRAIN_FILE = '温湿度数据.csv'  # 训练数据文件名
-EXTERNAL_FILE = '部分温湿度数据.csv'  # 外部评估数据文件名
+TRAIN_FILE = '../data/温湿度数据.csv'  # 训练数据文件名
+EXTERNAL_FILE = '../data/部分温湿度数据.csv'  # 外部评估数据文件名
 
 # 如果“部分温湿度数据.csv”和测试集本质是同一段数据，这里建议改为False
 EVALUATE_EXTERNAL_DATA = True  # 是否评估外部数据（若与测试集同源可设为 False）

@@ -322,7 +322,7 @@ def main():
     # [1] 加载结果
     # --------------------------------------------------------
     print('\n[1] 加载预测结果...')  # 打印当前步骤提示
-    csv_path = 'warning_simulation_log.csv'  # 指定预测结果 CSV 文件路径
+    csv_path = os.path.join('data', 'warning_simulation_log.csv')  # 指定预测结果 CSV 文件路径
     res = load_results(csv_path)  # 调用加载函数读取并清洗数据
 
     # --------------------------------------------------------

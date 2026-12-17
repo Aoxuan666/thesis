@@ -291,7 +291,7 @@ def wavelet_decompose_sliding(data, target_col='温度偏差', wavelet='db4', le
 
 # ===================== 数据加载 =====================
 print("\n加载测试数据...")  # 提示开始加载测试数据
-data = pd.read_csv('部分温湿度数据.csv', encoding='gbk')  # 以 GBK 编码读取测试数据 CSV
+data = pd.read_csv('../data/部分温湿度数据.csv', encoding='gbk')  # 以 GBK 编码读取测试数据 CSV
 data['timestamp'] = pd.to_datetime(data.index * 5, unit='m', origin=pd.Timestamp('2025/6/21 0:04'))  # 按 5 分钟步长和指定起点生成时间戳
 
 features = ['日龄', '温度偏差', '外界温度', 'CO2', '目标温度']  # 预定义候选特征列表
@@ -312,12 +312,12 @@ print(f"数据形状: {data.shape}")  # 打印处理后数据形状
 
 # ===================== 模型配置 =====================
 models_config = [  # 定义待对比模型列表：名称、权重路径、绘图颜色与线型
-    {'name': 'LSTM', 'path': 'pth/Model_LSTM_pytorch.pth', 'color': '#FFA500', 'linestyle': '--'},
-    {'name': 'TCN', 'path': 'pth/Model_TCN_pytorch.pth', 'color': '#00CED1', 'linestyle': '--'},
-    {'name': 'GRU', 'path': 'pth/Model_GRU_pytorch.pth', 'color': '#4169E1', 'linestyle': '--'},
-    {'name': 'GRU–ECA', 'path': 'pth/Model_GRUECA_pytorch.pth', 'color': '#32CD32', 'linestyle': '--'},
-    {'name': 'GRU–Wavelet', 'path': 'pth/Model_GRUWavelet_pytorch.pth', 'color': '#8B008B', 'linestyle': '--'},
-    {'name': 'GRU–Wavelet–ECA', 'path': 'pth/Model_GRUWavelet_no_leakage_pytorch.pth', 'color': '#DC143C', 'linestyle': '--'},
+    {'name': 'LSTM', 'path': 'lstm/Model_LSTM_pytorch.pth', 'color': '#FFA500', 'linestyle': '--'},
+    {'name': 'TCN', 'path': 'tcn/Model_TCN_pytorch.pth', 'color': '#00CED1', 'linestyle': '--'},
+    {'name': 'GRU', 'path': 'gru/Model_GRU_pytorch.pth', 'color': '#4169E1', 'linestyle': '--'},
+    {'name': 'GRU–ECA', 'path': 'gru+eca前/Model_GRUECA_pytorch.pth', 'color': '#32CD32', 'linestyle': '--'},
+    {'name': 'GRU–Wavelet', 'path': 'gru+小波分解/Model_GRUWavelet_pytorch.pth', 'color': '#8B008B', 'linestyle': '--'},
+    {'name': 'GRU–Wavelet–ECA', 'path': 'gru+小波+eca/Model_GRUWavelet_no_leakage_pytorch.pth', 'color': '#DC143C', 'linestyle': '--'},
 ]
 # ===================== 加载模型并预测 =====================
 predictions = {}  # 存放每个模型的预测与真实值
@@ -366,7 +366,7 @@ for model_cfg in models_config:  # 逐个模型执行加载与推理
         # 归一化特征
         if feature_scaler is None:  # 检查点未保存特征归一化器
             print(f"  警告：feature_scaler 为 None，需要重新创建")  # 提示重新拟合
-            train_data = pd.read_csv('温湿度数据.csv')  # 读取训练数据
+            train_data = pd.read_csv('../data/温湿度数据.csv', encoding='gbk')  # 读取训练数据
             feature_scaler = MinMaxScaler()  # 新建特征归一化器
             target_scaler = MinMaxScaler()  # 新建目标归一化器
             

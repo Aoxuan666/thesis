@@ -56,7 +56,7 @@ encodings = ['utf-8', 'gbk', 'gb2312', 'gb18030', 'latin1']  # 候选编码列�
 data = None  # 初始化数据变量为空，稍后由成功读取的编码赋值
 for enc in encodings:  # 遍历每种候选编码尝试读取 CSV
     try:
-        data = pd.read_csv('温湿度数据.csv', encoding=enc)  # 用当前编码读取训练数据文件
+        data = pd.read_csv('../../data/温湿度数据.csv', encoding=enc)  # 用当前编码读取训练数据文件
         print(f"成功使用 {enc} 编码加载训练数据")  # 打印成功使用的编码，便于确认
         break  # 读取成功后跳出循环，不再尝试后续编码
     except (UnicodeDecodeError, UnicodeError):  # 若出现解码错误则尝试下一种编码
@@ -726,7 +726,7 @@ torch.save({  # 保存模型检查点字典
 print("模型已保存: Model_GRUECA_pytorch.pth")  # 打印保存提示
 # ===================== 新数据预测 =====================
 print("\n开始处理新数据...")  # 打印新数据处理提示
-new_data = pd.read_csv('部分温湿度数据.csv')  # 读取待预测的新数据文件
+new_data = pd.read_csv('../../data/部分温湿度数据.csv', encoding='gbk')  # 读取待预测的新数据文件
 new_data['timestamp'] = pd.to_datetime(new_data.index * 5, unit='m',
                                        origin=pd.Timestamp('2025/6/21 0:04'))  # 按 5 分钟间隔从起始时间生成新数据时间戳
 

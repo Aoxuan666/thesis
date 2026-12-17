@@ -34,7 +34,7 @@ MODEL_PATH = "gru_wavelet_eca_db4_level3_window56.pth"  # 指定要加载的模�
 # MODEL_PATH = "Model_GRUWavelet_no_leakage_pytorch.pth"
 
 # 用于测试计算延时的数据，要求包含：日龄、THI、当前温度、目标温度
-TEST_FILE = "部分温湿度数据.csv"  # 指定用于延时测试的温湿度数据文件
+TEST_FILE = "../data/部分温湿度数据.csv"  # 指定用于延时测试的温湿度数据文件
 
 # 延时测试次数
 N_WARMUP = 50  # 设置预热次数，消除首次调用与初始化开销

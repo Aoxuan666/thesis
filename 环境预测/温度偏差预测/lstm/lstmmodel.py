@@ -85,7 +85,7 @@ encodings = ['utf-8', 'gbk', 'gb2312', 'gb18030', 'latin1']  # 候选编码列�
 data = None  # 初始化数据变量为空
 for enc in encodings:  # 逐个编码尝试读取
     try:
-        data = pd.read_csv('部分温湿度数据.csv', encoding=enc)  # 用当前编码读取测试数据
+        data = pd.read_csv('../../data/部分温湿度数据.csv', encoding=enc)  # 用当前编码读取测试数据
         print(f"成功使用 {enc} 编码加载测试数据")  # 打印成功生效的编码
         break  # 成功即跳出循环
     except (UnicodeDecodeError, UnicodeError):  # 捕获解码失败异常
@@ -195,7 +195,7 @@ encodings = ['utf-8', 'gbk', 'gb2312', 'gb18030', 'latin1']  # 候选编码列�
 train_data = None  # 初始化训练数据变量为空
 for enc in encodings:  # 逐个编码尝试读取训练数据
     try:
-        train_data = pd.read_csv('温湿度数据.csv', encoding=enc)  # 用当前编码读取训练数据
+        train_data = pd.read_csv('../../data/温湿度数据.csv', encoding=enc)  # 用当前编码读取训练数据
         print(f"成功使用 {enc} 编码加载训练数据")  # 打印成功编码
         break  # 成功即跳出
     except (UnicodeDecodeError, UnicodeError):  # 捕获解码错误

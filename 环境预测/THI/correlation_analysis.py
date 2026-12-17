@@ -18,7 +18,7 @@ rcParams['font.family'] = 'Arial'  # 把全局字体族设置为 Arial，保证�
 rcParams['axes.unicode_minus'] = False  # 关闭 unicode 负号显示，避免负号在图中显示为方块
 
 # Read data（读取原始温湿度数据）
-df = pd.read_csv('温湿度数据.csv', encoding='gbk')  # 以 GBK 编码读取'温湿度数据.csv'，生成 DataFrame df
+df = pd.read_csv('../data/温湿度数据.csv', encoding='gbk')  # 以 GBK 编码读取'温湿度数据.csv'，生成 DataFrame df
 
 # Rename columns to standard notation（把中文列名统一改为标准英文缩写）
 column_mapping = {  # 定义中文列名到标准英文缩写的映射字典

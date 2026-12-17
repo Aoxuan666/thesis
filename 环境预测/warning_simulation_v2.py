@@ -263,8 +263,8 @@ def load_data(path=None):  # 定义稳健读取 CSV 数据的函数
 
     if path is None:  # 若未传入数据文件路径
         csv_files = [  # 匹配当前目录下所有 CSV 文件
-            f for f in glob.glob('*.csv')  # 排除日志类 CSV 文件
-            if f not in ['warning_simulation_log.csv', 'warning_metrics_result.csv']  # 排除条件结束
+            f for f in glob.glob(os.path.join('data', '*.csv'))  # 排除日志类 CSV 文件
+            if os.path.basename(f) not in ['warning_simulation_log.csv', 'warning_metrics_result.csv']  # 排除条件结束
         ]  # 若没有找到任何 CSV 文件
         if not csv_files:
             raise FileNotFoundError('找不到 CSV 数据文件')  # 抛出找不到数据文件的错误
@@ -572,7 +572,7 @@ def main():  # 定义主程序函数
     print('鸡舍环境实时滚动预测与双指标预警系统 v2')  # 打印系统名称标题
     print('=' * 70)  # 再次打印分隔线
 
-    data_file = r'd:\resources\pythonTest\Total - 副本 - 副本\最后三天测试.csv'  # 定义测试数据文件路径
+    data_file = os.path.join('data', '部分温湿度数据.csv')  # 定义测试数据文件路径
     td_model_file = os.path.join('温度偏差预测', 'gru+小波+eca', 'Model_GRUWavelet_no_leakage_pytorch.pth')  # 拼接 TD 模型权重文件路径
     thi_model_file = os.path.join('THI', 'Model_GRUWavelet_no_leakage_pytorch.pth')  # 拼接 THI 模型权重文件路径
 
@@ -754,7 +754,7 @@ def main():  # 定义主程序函数
     out_img = 'warning_simulation_result.png'  # 定义结果图输出文件名
     plot_results(res, out_img)  # 调用 plot_results 绘制并保存结果图
 
-    out_csv = 'warning_simulation_log.csv'  # 定义日志 CSV 输出文件名
+    out_csv = os.path.join('data', 'warning_simulation_log.csv')  # 定义日志 CSV 输出文件名
     res.to_csv(out_csv, index=False, encoding='utf-8-sig')  # 把结果保存为带 BOM 的 UTF-8 CSV
 
     print(f'  [OK] 日志已保存: {out_csv}')  # 打印日志保存成功提示
